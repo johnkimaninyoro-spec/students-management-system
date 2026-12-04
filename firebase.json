@@ -1,6 +1,7 @@
 {
   "firestore": { "rules": "firestore.rules" },
   "hosting": {
+    "site": "mara-christian-school",
     "public": ".",
     "ignore": [
       "firebase.json",
