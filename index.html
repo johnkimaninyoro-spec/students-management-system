@@ -418,6 +418,13 @@
     .dashboard-welcome h1 { margin: 0; font-size: clamp(1.65em, 3vw, 2.4em); line-height: 1.12; }
     .dashboard-welcome p { margin-top: 7px; color: #e0edf1; font-size: .94em; }
     .dashboard-welcome .motto { flex-shrink: 0; padding: 10px 14px; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; color: #fff; background: rgba(255,255,255,.1); font-size: .8em; font-weight: 650; }
+    .attendance-register-help { margin: 0 0 14px; padding: 13px 15px; border: 1px solid #cfe6e4; border-radius: 12px; color: #24585b; background: #f0faf8; }
+    .attendance-register-list { max-height: 46vh; overflow: auto; margin: 12px 0; }
+    .attendance-register-list table { min-width: 460px; }
+    .attendance-register-list input[type="checkbox"] { width: 18px; height: 18px; accent-color: #bd4b4b; vertical-align: middle; }
+    .attendance-register-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+    .attendance-register-count { color: #52677a; font-size: .9em; }
+    .attendance-register-footer .btn-secondary { color: #30465a; background: #e8eef3; }
     #dashboardMainStatsCard .card-header { margin-bottom: 18px; }
     #dashboardMainStatsCard .card-header h2 { font-size: 1.35em; }
     .director-summary-card { border-radius: 18px; box-shadow: 0 8px 20px rgba(21,45,70,.12); }
@@ -734,7 +741,7 @@
               <div class="share-btn-group no-print">
                 <button class="btn btn-print btn-sm" onclick="printTab('attendance')">🖨️ Print</button>
                 <button class="btn btn-share btn-sm" onclick="shareTab('attendance')">📤 Share</button>
-                <button class="btn btn-primary" id="addAttendanceBtn" onclick="showAddAttendanceModal()">+ Mark Attendance</button>
+                <button class="btn btn-primary" id="addAttendanceBtn" onclick="showAddAttendanceModal()">+ Take Class Register</button>
               </div>
             </div>
             <div class="form-row" style="margin-bottom:16px;">
@@ -2616,7 +2623,8 @@ document.addEventListener('click', function(e) {
     window.showAddAttendanceModal = function(editId) {
       if (!canAdd('attendance')) { showToast('You do not have permission to mark attendance', 'error'); return; }
       const existing = editId ? attendanceCache.find(a => a.id === editId) : null;
-      const today = new Date().toISOString().split('T')[0];
+      if (!editId) { window.showClassAttendanceRegister(); return; }
+      const today = localAttendanceDate();
       
       const html = `
         <div class="form-group"><label>Date</label><input type="date" id="attDate" value="${existing?.date || today}"></div>
@@ -2626,6 +2634,101 @@ document.addEventListener('click', function(e) {
         <button class="btn btn-success" onclick="saveAttendance('${editId || ''}')" style="width:100%;margin-top:16px;">${editId ? 'Update' : 'Save'} Attendance</button>
       `;
       openModal(editId ? 'Edit Attendance' : 'Mark Attendance', html);
+    };
+
+    function localAttendanceDate() {
+      const now = new Date();
+      const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+      return local.toISOString().slice(0, 10);
+    }
+
+    window.showClassAttendanceRegister = function() {
+      if (!canAdd('attendance')) { showToast('You do not have permission to mark attendance', 'error'); return; }
+      const today = localAttendanceDate();
+      const classNames = [...new Set(studentsCache.map(student => student.class).filter(Boolean))]
+        .sort((a, b) => {
+          const ai = CLASSES.indexOf(a), bi = CLASSES.indexOf(b);
+          return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi) || a.localeCompare(b);
+        });
+      const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+      const dayLabel = new Date(today + 'T00:00:00').toLocaleDateString('en-KE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+      const html = `
+        <p class="attendance-register-help">Select the class and enter your initials. Students start as present; tick only students who are absent.</p>
+        <div class="form-row">
+          <div class="form-group"><label for="attRegisterClass">Class *</label><select id="attRegisterClass" onchange="loadAttendanceRegisterRoster()"><option value="">Choose a class</option>${classNames.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join('')}</select></div>
+          <div class="form-group"><label for="attRegisterDate">Attendance date</label><input type="text" id="attRegisterDate" value="${esc(dayLabel)}" readonly></div>
+          <div class="form-group"><label for="attRegisterInitials">Register marker initials *</label><input type="text" id="attRegisterInitials" maxlength="6" placeholder="e.g. JN" autocomplete="off" required></div>
+        </div>
+        <div id="attendanceRegisterRoster" class="attendance-register-list"><p style="color:#728196;text-align:center;padding:18px;">Choose a class to load its register.</p></div>
+        <div class="attendance-register-footer"><span id="attendanceRegisterCount" class="attendance-register-count">No class selected</span><div><button class="btn btn-secondary" onclick="setAttendanceRegisterAllPresent()">Clear absences</button> <button class="btn btn-success" onclick="saveClassAttendanceRegister()">Save class attendance</button></div></div>`;
+      openModal('Daily Class Register', html);
+    };
+
+    window.loadAttendanceRegisterRoster = function() {
+      const className = document.getElementById('attRegisterClass')?.value || '';
+      const date = localAttendanceDate();
+      const roster = studentsCache.filter(student => student.class === className)
+        .sort((a, b) => String(a.fullName || a.firstName || '').localeCompare(String(b.fullName || b.firstName || '')));
+      const container = document.getElementById('attendanceRegisterRoster');
+      if (!container) return;
+      if (!className) {
+        container.innerHTML = '<p style="color:#728196;text-align:center;padding:18px;">Choose a class to load its register.</p>';
+        window.updateAttendanceRegisterCount();
+        return;
+      }
+      const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+      const existingByStudent = new Map(attendanceCache.filter(record => record.date === date).map(record => [record.studentId, record]));
+      container.innerHTML = roster.length ? '<div class="table-container"><table><thead><tr><th>Student</th><th>Admission No.</th><th>Mark absent</th></tr></thead><tbody>' + roster.map((student, index) => {
+        const name = student.fullName || [student.firstName, student.middleName, student.lastName].filter(Boolean).join(' ') || 'Unnamed student';
+        const absent = existingByStudent.get(student.id)?.status === 'Absent';
+        return '<tr><td>' + esc(name) + '</td><td>' + esc(student.admNo || '—') + '</td><td><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" class="attendance-register-absent" data-student-id="' + esc(student.id) + '" ' + (absent ? 'checked' : '') + ' onchange="updateAttendanceRegisterCount()"><span>Absent</span></label></td></tr>';
+      }).join('') + '</tbody></table></div>' : '<p style="color:#728196;text-align:center;padding:18px;">No students are listed in this class yet.</p>';
+      window.updateAttendanceRegisterCount();
+    };
+
+    window.updateAttendanceRegisterCount = function() {
+      const checks = [...document.querySelectorAll('#attendanceRegisterRoster .attendance-register-absent')];
+      const absent = checks.filter(input => input.checked).length;
+      const count = document.getElementById('attendanceRegisterCount');
+      if (count) count.textContent = checks.length ? checks.length + ' students · ' + (checks.length - absent) + ' present · ' + absent + ' absent' : 'No class selected';
+    };
+
+    window.setAttendanceRegisterAllPresent = function() {
+      document.querySelectorAll('#attendanceRegisterRoster .attendance-register-absent').forEach(input => { input.checked = false; });
+      window.updateAttendanceRegisterCount();
+    };
+
+    window.saveClassAttendanceRegister = async function() {
+      if (!canAdd('attendance')) { showToast('You do not have permission to mark attendance', 'error'); return; }
+      const className = document.getElementById('attRegisterClass')?.value || '';
+      const date = localAttendanceDate();
+      const initials = document.getElementById('attRegisterInitials')?.value.trim().replace(/\s+/g, '').toUpperCase() || '';
+      const checkboxes = [...document.querySelectorAll('#attendanceRegisterRoster .attendance-register-absent')];
+      if (!className) { showToast('Choose a class first', 'error'); return; }
+      if (!/^[A-Z.]{1,6}$/.test(initials) || !/[A-Z]/.test(initials)) { showToast('Enter the register marker’s initials before saving', 'error'); return; }
+      if (!checkboxes.length) { showToast('This class has no students to mark', 'error'); return; }
+      const batch = writeBatch(db);
+      checkboxes.forEach(input => {
+        const student = studentsCache.find(item => item.id === input.dataset.studentId);
+        if (!student || student.class !== className) return;
+        const id = student.id + '_' + date;
+        const existing = attendanceCache.find(record => record.studentId === student.id && record.date === date);
+        batch.set(doc(db, 'attendance', id), {
+          studentId: student.id,
+          date,
+          class: className,
+          status: input.checked ? 'Absent' : 'Present',
+          reason: input.checked ? (existing?.reason || '') : '',
+          markedBy: initials,
+          markedByName: currentUser?.fullName || '',
+          markedByEmail: currentUser?.email || ''
+        });
+      });
+      try {
+        await batch.commit();
+        closeModal();
+        showToast('Attendance saved for ' + className + ' · marked by ' + initials);
+      } catch (error) { showToast('Could not save class attendance: ' + error.message, 'error'); }
     };
 
     window.saveAttendance = async function(editId) {
@@ -3271,7 +3374,7 @@ window.filterClinicStudentDropdown = function(searchTerm) {
       const date = document.getElementById('attendanceDateFilter').value;
       const classFilter = document.getElementById('attendanceClassFilter').value;
 
-      if (!date) document.getElementById('attendanceDateFilter').value = new Date().toISOString().split('T')[0];
+      if (!date) document.getElementById('attendanceDateFilter').value = localAttendanceDate();
 
       let filtered = attendanceCache;
       const currentDate = document.getElementById('attendanceDateFilter').value;
