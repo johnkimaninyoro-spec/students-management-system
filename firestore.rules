@@ -22,6 +22,16 @@ service cloud.firestore {
     function isFinance() {
       return role() == 'finance';
     }
+    function feePaymentHasProof(data) {
+      return (data.proofType == 'M-Pesa confirmation' &&
+          data.proofDetails is string && data.proofDetails.size() > 0 && data.proofDetails.size() <= 100) ||
+        (data.proofType in ['Bank slip', 'Cheque'] &&
+          data.proofFileData is string && data.proofFileData.size() > 0 &&
+          data.proofFileData.size() <= 800000 &&
+          data.proofFileName is string && data.proofFileName.size() > 0 &&
+          data.proofFileName.size() <= 200 &&
+          data.proofFileType in ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+    }
     function isClinicPortalRole() {
       return role() in ['doctor', 'nurse', 'clinician', 'hrio', 'radiographer', 'labtech'];
     }
@@ -113,11 +123,11 @@ service cloud.firestore {
         financeEligibleStudent(request.resource.data.studentId) &&
         request.resource.data.amount is number && request.resource.data.amount > 0 &&
         request.resource.data.term in ['Term 1', 'Term 2', 'Term 3'] &&
-        request.resource.data.proofType in ['Bank slip', 'Cheque', 'M-Pesa confirmation'] &&
-        request.resource.data.proofDetails is string && request.resource.data.proofDetails.size() > 0 &&
+        feePaymentHasProof(request.resource.data) &&
         request.resource.data.status == 'pending';
       allow update: if approved() && role() == 'admin' &&
         resource.data.status == 'pending' &&
+        feePaymentHasProof(resource.data) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt']) &&
         request.resource.data.status in ['approved', 'rejected'];
       allow delete: if role() == 'admin' && approved();

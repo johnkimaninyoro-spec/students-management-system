@@ -5380,7 +5380,7 @@ function printAnalytics() {
       if (approvalPanel) {
         const pending = feePaymentsCache.filter(p => p.status === 'pending' && !isFinanceExcludedClass(p.studentClass));
         approvalPanel.innerHTML = currentUser?.role === 'admin'
-          ? '<section class="profile-section"><h3>Receipts awaiting approval (' + pending.length + ')</h3>' + (pending.length ? '<div class="table-container"><table><thead><tr><th>Student</th><th>Term</th><th>Amount</th><th>Proof</th><th>Received by</th><th>Review</th></tr></thead><tbody>' + pending.map(p => '<tr><td>' + escapeFeeText(p.studentName || p.studentId) + '</td><td>' + escapeFeeText(p.term || '-') + '</td><td>' + formatKES(p.amount) + '</td><td>' + escapeFeeText(p.proofType || '-') + ': ' + escapeFeeText(p.proofDetails || '-') + (p.openingTargetMetAtReceipt === false ? '<br><small>Below opening installment; review due ' + escapeFeeText(p.reviewDueAt ? new Date(p.reviewDueAt).toLocaleDateString() : 'within 3 weeks') + '</small>' : '') + '</td><td>' + escapeFeeText(p.receivedBy || '-') + '</td><td><button class="btn btn-success btn-sm" onclick="reviewFeePayment(\'' + escapeFeeText(p.id) + '\',true)">Approve</button> <button class="btn btn-sm" onclick="reviewFeePayment(\'' + escapeFeeText(p.id) + '\',false)">Reject</button></td></tr>').join('') + '</tbody></table></div>' : '<p>No receipts are awaiting approval.</p>') + '</section>'
+          ? '<section class="profile-section"><h3>Receipts awaiting approval (' + pending.length + ')</h3>' + (pending.length ? '<div class="table-container"><table><thead><tr><th>Student</th><th>Term</th><th>Amount</th><th>Proof</th><th>Received by</th><th>Review</th></tr></thead><tbody>' + pending.map(p => '<tr><td>' + escapeFeeText(p.studentName || p.studentId) + '</td><td>' + escapeFeeText(p.term || '-') + '</td><td>' + formatKES(p.amount) + '</td><td>' + escapeFeeText(p.proofType || '-') + ': ' + escapeFeeText(p.proofDetails || '-') + (p.proofFileData ? '<br><button class="btn btn-sm" onclick="openFeeProof(\'' + escapeFeeText(p.id) + '\')">View ' + escapeFeeText(p.proofFileName || 'scan') + '</button>' : '') + (p.openingTargetMetAtReceipt === false ? '<br><small>Below opening installment; review due ' + escapeFeeText(p.reviewDueAt ? new Date(p.reviewDueAt).toLocaleDateString() : 'within 3 weeks') + '</small>' : '') + '</td><td>' + escapeFeeText(p.receivedBy || '-') + '</td><td><button class="btn btn-success btn-sm" onclick="reviewFeePayment(\'' + escapeFeeText(p.id) + '\',true)">Approve</button> <button class="btn btn-sm" onclick="reviewFeePayment(\'' + escapeFeeText(p.id) + '\',false)">Reject</button></td></tr>').join('') + '</tbody></table></div>' : '<p>No receipts are awaiting approval.</p>') + '</section>'
           : '<p style="margin:10px 0;color:#805600;">Receipts count as received in balances while awaiting admin approval. Terms 1 and 2: 75% due on opening day, balance due on return from midterm. Term 3: full fees due on opening day. If the opening target is missed, the receipt requires approval; stated review period is 3 weeks (subject to change).</p>';
       }
 
@@ -5451,9 +5451,10 @@ function printAnalytics() {
         (currentUser?.role === 'finance' ? '<div class="profile-section"><h4>Record a payment (KES)</h4>' +
         '<div class="form-row"><div class="form-group"><label>Term</label><select id="feePaymentTerm">' + FEE_TERMS.map(term => '<option value="' + term + '" ' + (term === defaultTerm ? 'selected' : '') + '>' + term + '</option>').join('') + '</select></div>' +
         '<div class="form-group"><label>Amount received</label><input type="number" min="0.01" step="0.01" id="feePaymentAmount" placeholder="e.g. 5000"></div>' +
-        '<div class="form-group"><label>Proof type</label><select id="feePaymentProofType"><option>Bank slip</option><option>Cheque</option><option>M-Pesa confirmation</option></select></div>' +
-        '<div class="form-group"><label>Slip / cheque / M-Pesa reference</label><input type="text" id="feePaymentReference" placeholder="Enter proof reference or confirmation details"></div></div>' +
-        '<p>Payments show as received immediately and count in balances while awaiting admin approval. Attach/submit the bank slip, cheque or M-Pesa confirmation to the administrator for verification.</p>' +
+        '<div class="form-group"><label>Proof type</label><select id="feePaymentProofType" onchange="updateFeeProofFields()"><option>Bank slip</option><option>Cheque</option><option>M-Pesa confirmation</option></select></div>' +
+        '<div class="form-group" id="feeProofFileGroup"><label for="feePaymentProofFile">Attach scanned bank slip or cheque (required)</label><input type="file" id="feePaymentProofFile" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"></div>' +
+        '<div class="form-group"><label id="feePaymentReferenceLabel" for="feePaymentReference">Optional reference</label><input type="text" id="feePaymentReference" placeholder="Optional reference"></div></div>' +
+        '<p>Bank slips and cheques need a scanned image or PDF. M-Pesa payments need the confirmation code. Receipts cannot be approved without the required proof.</p>' +
         '<button class="btn btn-success" onclick="recordFeePayment(\'' + escapeFeeText(account.id) + '\')">Record payment</button></div>' : '') +
         '<div class="profile-section"><h4>Payment history</h4><div class="table-container"><table><thead><tr><th>Date</th><th>Term</th><th>Amount</th><th>Receipt / Reference</th><th>Recorded By</th></tr></thead><tbody>' + history + '</tbody></table></div></div>';
       openModal('School Fees: ' + (account.studentName || 'Student'), html);
@@ -5465,6 +5466,34 @@ function printAnalytics() {
       const schedule = feeScheduleFor(account, term);
       if (!schedule) { showToast('No scheduled fee applies to this class', 'warning'); return; }
       document.getElementById('feeChargeAmount').value = schedule.full;
+    };
+
+    window.updateFeeProofFields = function() {
+      const type = document.getElementById('feePaymentProofType')?.value;
+      const fileGroup = document.getElementById('feeProofFileGroup');
+      const fileInput = document.getElementById('feePaymentProofFile');
+      const reference = document.getElementById('feePaymentReference');
+      const label = document.getElementById('feePaymentReferenceLabel');
+      const isMpesa = type === 'M-Pesa confirmation';
+      if (fileGroup) fileGroup.style.display = isMpesa ? 'none' : '';
+      if (fileInput) { fileInput.required = !isMpesa; if (isMpesa) fileInput.value = ''; }
+      if (reference) { reference.required = isMpesa; reference.placeholder = isMpesa ? 'Enter M-Pesa confirmation code' : 'Optional reference'; }
+      if (label) label.textContent = isMpesa ? 'M-Pesa confirmation code (required)' : 'Optional reference';
+    };
+
+    window.openFeeProof = function(paymentId) {
+      if (currentUser?.role !== 'admin') { showToast('Only the admin can view payment proof', 'error'); return; }
+      const payment = feePaymentsCache.find(p => p.id === paymentId);
+      if (!payment?.proofFileData) { showToast('No scanned proof is attached', 'error'); return; }
+      const win = window.open();
+      if (!win) { showToast('Allow pop-ups to view the proof', 'error'); return; }
+      win.document.title = payment.proofFileName || 'Payment proof';
+      const frame = win.document.createElement('iframe');
+      frame.src = payment.proofFileData;
+      frame.title = payment.proofFileName || 'Payment proof';
+      frame.style.cssText = 'border:0;width:100vw;height:100vh';
+      win.document.body.style.margin = '0';
+      win.document.body.appendChild(frame);
     };
 
     window.saveFeeCharges = async function(studentId) {
@@ -5503,12 +5532,32 @@ function printAnalytics() {
       if (!Number.isFinite(amount) || amount <= 0) { showToast('Enter a valid payment amount', 'error'); return; }
       const reference = document.getElementById('feePaymentReference')?.value.trim() || '';
       const term = document.getElementById('feePaymentTerm')?.value;
+      const proofType = document.getElementById('feePaymentProofType')?.value || 'Bank slip';
+      const proofFile = document.getElementById('feePaymentProofFile')?.files?.[0] || null;
+      if (proofType === 'M-Pesa confirmation' && !reference) { showToast('Enter the M-Pesa confirmation code before recording payment', 'error'); return; }
+      if (proofType !== 'M-Pesa confirmation' && !proofFile) { showToast('Attach a scanned bank slip or cheque before recording payment', 'error'); return; }
+      if (proofFile && !['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(proofFile.type)) { showToast('Proof must be a JPG, PNG, WEBP, GIF image or PDF', 'error'); return; }
+      if (proofFile && proofFile.size > 550 * 1024) { showToast('Scanned proof must be 550 KB or smaller. Reduce the scan size and try again.', 'error'); return; }
+      let proofFileData = '';
+      if (proofFile) {
+        try {
+          proofFileData = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error('Could not read the selected proof file'));
+            reader.readAsDataURL(proofFile);
+          });
+        } catch (error) { showToast(error.message, 'error'); return; }
+      }
       if (!FEE_TERMS.includes(term)) { showToast('Choose a valid term', 'error'); return; }
       const payment = {
         amount,
         term,
-        proofType: document.getElementById('feePaymentProofType')?.value || 'Bank slip',
+        proofType,
         proofDetails: reference,
+        proofFileData,
+        proofFileName: proofFile?.name || '',
+        proofFileType: proofFile?.type || '',
         date: new Date().toISOString(),
         receivedAt: new Date().toISOString(),
         receivedBy: currentUser?.fullName || currentUser?.email || 'Finance Officer',
@@ -5520,7 +5569,7 @@ function printAnalytics() {
       };
       try {
         if (feeTermTotals(account, term).charged <= 0) throw new Error('Set the fees for this term before recording a payment');
-        if (!reference) throw new Error('Enter the proof reference or confirmation details');
+        if (proofType === 'M-Pesa confirmation' && !reference) throw new Error('Enter the M-Pesa confirmation code');
         if (amount > feeTermTotals(account, term).balance) throw new Error("Payment cannot exceed this term's remaining balance");
         const termSchedule = feeScheduleFor(account, term);
         const alreadyReceived = feeTermTotals(account, term).paid;
@@ -5537,6 +5586,11 @@ function printAnalytics() {
 
     window.reviewFeePayment = async function(paymentId, approve) {
       if (currentUser?.role !== 'admin') { showToast('Only the admin can approve or reject fee receipts', 'error'); return; }
+      const payment = feePaymentsCache.find(p => p.id === paymentId);
+      const hasRequiredProof = payment && (payment.proofType === 'M-Pesa confirmation'
+        ? typeof payment.proofDetails === 'string' && payment.proofDetails.trim().length > 0
+        : ['Bank slip', 'Cheque'].includes(payment.proofType) && typeof payment.proofFileData === 'string' && payment.proofFileData.length > 0);
+      if (approve && !hasRequiredProof) { showToast('Cannot approve: required payment proof is missing', 'error'); return; }
       try {
         await updateDoc(doc(db, 'feePayments', paymentId), { status: approve ? 'approved' : 'rejected', reviewedBy: currentUser?.fullName || currentUser?.email || 'Administrator', reviewedAt: serverTimestamp() });
         showToast(approve ? 'Receipt approved' : 'Receipt rejected');
