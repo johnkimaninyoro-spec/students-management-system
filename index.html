@@ -217,6 +217,8 @@
     .director-summary-card .director-value { display: block; font-size: 25px; line-height: 1.2; font-weight: 750; overflow-wrap: anywhere; }
     .director-summary-card .director-label { display: block; margin-top: 5px; font-size: 14px; font-weight: 650; opacity: .96; }
     .director-summary-card .director-detail { display: block; margin-top: 7px; font-size: 12px; opacity: .86; }
+    .director-dashboard-shell { background: transparent; box-shadow: none; border-radius: 0; padding: 0; margin-bottom: 0; }
+    .director-dashboard-shell .card-header { display: none; }
     @media (max-width: 480px) { .director-summary-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; } .director-summary-card { min-height: 132px; padding: 14px; } .director-summary-card .director-value { font-size: 20px; } }
     .stat-card { background: var(--white); border-radius: 6px; padding: 8px 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); text-align: center; border-top: 3px solid var(--primary-light); cursor: pointer; transition: all 0.3s ease; position: relative; overflow: hidden; }
     .stat-card:hover { transform: translateY(-3px); box-shadow: 0 4px 15px rgba(0,0,0,0.15); }
@@ -6105,6 +6107,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
         return totals;
       }, { charged: 0, balance: 0 });
       dashboardStats.className = isDirectorDashboard ? 'director-summary-grid' : 'stats-grid';
+      document.getElementById('dashboardMainStatsCard').classList.toggle('director-dashboard-shell', isDirectorDashboard);
       document.getElementById('dashboardBoardingCard').style.display = isDirectorDashboard ? 'none' : '';
       document.getElementById('dashboardStaffCard').style.display = isDirectorDashboard ? 'none' : '';
       document.getElementById('dashboardCharts').style.display = isDirectorDashboard ? 'none' : '';
@@ -6121,6 +6124,8 @@ const filteredGrades = filterGradesByYear(gradesCache);
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#047857,#34d399);" onclick="showTab('attendance')"><span class="director-icon">✅</span><span class="director-value">${presentToday}</span><span class="director-label">Attendance</span><span class="director-detail">Students present today</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#0e7490,#22d3ee);" onclick="showTab('teachers')"><span class="director-icon">👥</span><span class="director-value">${teachersCache.filter(t => t.status === 'Active').length}</span><span class="director-label">Staff</span><span class="director-detail">View staff records</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#7e22ce,#d946ef);" onclick="showTab('clinic')"><span class="director-icon">🏥</span><span class="director-value">${clinicCache.length}</span><span class="director-label">Clinic Visits</span><span class="director-detail">View clinic records</span></button>
+          <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#1e40af,#818cf8);" onclick="showTab('grades')"><span class="director-icon">📚</span><span class="director-value">${gradeCount > 0 ? avgGrade + '%' : 'N/A'}</span><span class="director-label">Academics</span><span class="director-detail">${gradeCount} grade records · open grades</span></button>
+          <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#a16207,#facc15);" onclick="showTab('maintenance')"><span class="director-icon">🛠️</span><span class="director-value">${pendingMaintenance}</span><span class="director-label">Maintenance</span><span class="director-detail">Pending requests · open maintenance</span></button>
         `;
       } else {
       dashboardStats.innerHTML = `
