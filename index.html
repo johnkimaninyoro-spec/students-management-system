@@ -1089,8 +1089,7 @@
       "imports": {
         "firebase/app": "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js",
         "firebase/auth": "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js",
-        "firebase/firestore": "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js",
-        "firebase/storage": "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js"
+        "firebase/firestore": "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"
       }
     }
   </script>
@@ -1106,9 +1105,6 @@
       getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, arrayUnion,
       getDoc, getDocs, onSnapshot, serverTimestamp, query, where, orderBy, runTransaction
     } from "firebase/firestore";
-    import {
-      getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject
-    } from "firebase/storage";
 
     // GLOBAL STATE
     let currentUser = null;
@@ -1365,7 +1361,6 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
       apiKey: "AIzaSyDH5MhXMp5WCXLdBtsNaVz1bPs13DrOkFw",
       authDomain: "mara-christian-school.firebaseapp.com",
       projectId: "mara-christian-school",
-      storageBucket: "mara-christian-school.firebasestorage.app",
       messagingSenderId: "348620195835",
       appId: "1:348620195835:web:dba83222f99204cd62ed5e"
     };
@@ -1373,91 +1368,10 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);
-    const storage = getStorage(app);
+
 // ============================================================
-// PHOTO UPLOAD TO FIREBASE STORAGE
-// ============================================================
+// Student photos are resized and stored in Firestore, so Firebase Storage is not required.
 
-window.uploadStudentPhotoToFirebase = async function(file, studentId) {
-  try {
-    console.log('📤 Starting upload for student:', studentId);
-    
-    // Show upload progress
-    const progressDiv = document.getElementById('uploadProgress');
-    const progressFill = document.getElementById('progressFill');
-    const progressText = document.getElementById('progressText');
-    
-    if (progressDiv) {
-      progressDiv.style.display = 'block';
-      progressFill.style.width = '0%';
-      progressText.textContent = 'Uploading photo... 0%';
-    }
-
-    // Create a unique filename
-    const timestamp = Date.now();
-    const fileName = `${timestamp}_${file.name}`;
-    const storageRef = ref(storage, `studentPhotos/${studentId}/${fileName}`);
-
-    console.log('📁 Storage path:', `studentPhotos/${studentId}/${fileName}`);
-
-    // Upload the file
-    const uploadTask = uploadBytesResumable(storageRef, file);
-
-    // Track upload progress
-    return new Promise((resolve, reject) => {
-      uploadTask.on(
-        'state_changed',
-        (snapshot) => {
-          // Progress
-          const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-          if (progressFill) progressFill.style.width = `${progress}%`;
-          if (progressText) progressText.textContent = `Uploading... ${Math.round(progress)}%`;
-          console.log(`📤 Upload progress: ${Math.round(progress)}%`);
-        },
-        (error) => {
-          // Error
-          console.error('❌ Upload error:', error);
-          if (progressDiv) progressDiv.style.display = 'none';
-          showToast('❌ Upload failed: ' + error.message, 'error');
-          reject(error);
-        },
-        async () => {
-          // Success - get download URL
-          try {
-            console.log('✅ Upload complete! Getting download URL...');
-            const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-            console.log('📸 Download URL:', downloadURL);
-            
-            // Update the student record in Firestore
-            await updateDoc(doc(db, 'students', studentId), {
-              photoUrl: downloadURL
-            });
-            console.log('💾 Firestore updated with photo URL');
-            
-            // Update local cache
-            const student = studentsCache.find(s => s.id === studentId);
-            if (student) {
-              student.photoUrl = downloadURL;
-            }
-            
-            if (progressDiv) progressDiv.style.display = 'none';
-            
-            showToast('✅ Photo uploaded successfully!', 'success');
-            resolve(downloadURL);
-          } catch (err) {
-            console.error('❌ Error getting download URL:', err);
-            reject(err);
-          }
-        }
-      );
-    });
-  } catch (error) {
-    console.error('❌ Upload error:', error);
-    showToast('❌ Error uploading photo: ' + error.message, 'error');
-    throw error;
-  }
-};
-    // ============================================================
     // STUDENT PROFILE
     // ============================================================
     window.showStudentProfile = function(studentId) {
@@ -2010,12 +1924,6 @@ window.uploadStudentPhotoToFirebase = async function(file, studentId) {
             <div style="margin-top:5px;font-size:0.8em;color:var(--gray);">
               ${student?.photoUrl ? `<button class="btn btn-danger btn-sm" onclick="removeStudentPhoto()">🗑️ Remove Photo</button>` : 'Upload student photo (JPG, PNG, etc.)'}
             </div>
-            <div class="upload-progress" id="uploadProgress" style="display:none;">
-              <div class="progress-text" id="progressText">Uploading photo... 0%</div>
-              <div class="progress-bar">
-                <div class="progress-fill" id="progressFill" style="width:0%;"></div>
-              </div>
-            </div>
           </div>
           <div class="form-group"><label>Admission Number *</label><input type="text" id="s_admNo" value="${student?.admNo || ''}" placeholder="e.g., 2024-001"></div>
           <div class="form-group"><label>First Name *</label><input type="text" id="s_firstName" value="${student?.firstName || ''}" placeholder="First name"></div>
@@ -2044,77 +1952,57 @@ window.uploadStudentPhotoToFirebase = async function(file, studentId) {
       openModal(editId ? 'Edit Student' : 'Add New Student', html);
     };
 
-    window.handleStudentPhotoUpload = async function(event, studentId = null) {
-  const file = event.target.files[0];
-  if (!file) return;
-
-  console.log('📸 Photo selected:', file.name, 'Size:', file.size);
-
-  if (!file.type.startsWith('image/')) {
-    showToast('Please select an image file (JPG, JPEG, PNG, etc.)', 'error');
-    event.target.value = '';
-    return;
-  }
-
-  if (file.size > 5 * 1024 * 1024) {
-    showToast('Image size should be less than 5MB', 'error');
-    event.target.value = '';
-    return;
-  }
-
-  // If we have a student ID (edit mode), upload to Firebase
-  if (studentId && studentId !== '') {
-    try {
-      console.log('📤 Uploading to Firebase for student:', studentId);
-      const downloadURL = await window.uploadStudentPhotoToFirebase(file, studentId);
-      
-      // Update preview
-      const previewImg = document.getElementById('s_photoPreview');
-      if (previewImg) {
-        previewImg.src = downloadURL;
-        previewImg.style.display = 'block';
-      }
-      const placeholder = document.getElementById('s_photoPlaceholder');
-      if (placeholder) placeholder.style.display = 'none';
-      
-      // Update hidden input with the Firebase URL
-      const hiddenInput = document.getElementById('s_photoData');
-      if (hiddenInput) hiddenInput.value = downloadURL;
-      
-      // Update the photo URL in the student data
-      const student = studentsCache.find(s => s.id === studentId);
-      if (student) {
-        student.photoUrl = downloadURL;
-      }
-      
-      // Refresh the student list
-      renderStudents();
-      
-    } catch (error) {
-      console.error('Upload failed:', error);
-      showToast('Failed to upload photo. Please try again.', 'error');
+    async function compressStudentPhoto(file) {
+      const bitmap = await createImageBitmap(file);
+      let scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d');
+      let blob;
+      do {
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.72));
+        if (!blob) throw new Error('Could not process this image. Try another photo.');
+        scale *= 0.8;
+      } while (blob.size > 220 * 1024 && scale > 0.2);
+      bitmap.close();
+      if (blob.size > 220 * 1024) throw new Error('Photo is too large after compression. Choose a smaller image.');
+      return await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Could not read this image.'));
+        reader.readAsDataURL(blob);
+      });
     }
-  } else {
-    // For new students (no ID yet), store temporarily as base64
-    console.log('📸 New student - storing as base64 temporarily');
-    const reader = new FileReader();
-    reader.onload = function(e) {
-      const previewImg = document.getElementById('s_photoPreview');
-      if (previewImg) {
-        previewImg.src = e.target.result;
-        previewImg.style.display = 'block';
+
+    window.handleStudentPhotoUpload = async function(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        showToast('Please select an image file (JPG, JPEG, PNG, etc.)', 'error');
+        event.target.value = '';
+        return;
       }
-      const placeholder = document.getElementById('s_photoPlaceholder');
-      if (placeholder) placeholder.style.display = 'none';
-      
-      const hiddenInput = document.getElementById('s_photoData');
-      if (hiddenInput) hiddenInput.value = e.target.result;
-      
-      showToast('📸 Photo ready! Will be saved when student is added.', 'success');
+      if (file.size > 10 * 1024 * 1024) {
+        showToast('Choose an image smaller than 10MB.', 'error');
+        event.target.value = '';
+        return;
+      }
+      try {
+        const photoData = await compressStudentPhoto(file);
+        document.getElementById('s_photoPreview').src = photoData;
+        document.getElementById('s_photoPreview').style.display = 'block';
+        document.getElementById('s_photoPlaceholder').style.display = 'none';
+        document.getElementById('s_photoData').value = photoData;
+        showToast('Photo ready. It will be saved with the student record.', 'success');
+      } catch (error) {
+        showToast(error.message || 'Could not process the photo.', 'error');
+        event.target.value = '';
+      }
     };
-    reader.readAsDataURL(file);
-  }
-};
 
     window.removeStudentPhoto = function() {
       const hiddenInput = document.getElementById('s_photoData');
@@ -2174,43 +2062,14 @@ window.uploadStudentPhotoToFirebase = async function(file, studentId) {
 
   try {
     if (editId) {
-      // If photoData is a base64 string (new upload), upload to Firebase
-      if (photoData && photoData.startsWith('data:image')) {
-        console.log('📤 Uploading base64 photo to Firebase...');
-        // Convert base64 to file
-        const response = await fetch(photoData);
-        const blob = await response.blob();
-        const file = new File([blob], 'profile.jpg', { type: 'image/jpeg' });
-        const downloadURL = await window.uploadStudentPhotoToFirebase(file, editId);
-        data.photoUrl = downloadURL;
-        console.log('✅ Photo uploaded to Firebase:', downloadURL);
-      } else if (photoData && photoData.startsWith('http')) {
-        // Use existing URL (already in Firebase)
-        data.photoUrl = photoData;
-      }
-      
       await updateDoc(doc(db, 'students', editId), data);
       await syncFeeIdentity(editId, data);
-      showToast('✅ Student updated successfully!');
+      showToast('Student updated successfully!');
     } else {
-      // Create student first, then upload photo
       data.createdAt = serverTimestamp();
       const docRef = await addDoc(collection(db, 'students'), data);
-      const studentId = docRef.id;
-      
-      // If there's a photo, upload it
-      if (photoData && photoData.startsWith('data:image')) {
-        console.log('📤 Uploading photo for new student...');
-        const response = await fetch(photoData);
-        const blob = await response.blob();
-        const file = new File([blob], 'profile.jpg', { type: 'image/jpeg' });
-        const downloadURL = await window.uploadStudentPhotoToFirebase(file, studentId);
-        await updateDoc(doc(db, 'students', studentId), { photoUrl: downloadURL });
-        console.log('✅ Photo uploaded to Firebase:', downloadURL);
-      }
-      
-      await syncFeeIdentity(studentId, data);
-      showToast('✅ Student added successfully!');
+      await syncFeeIdentity(docRef.id, data);
+      showToast('Student added successfully!');
     }
     closeModal();
     renderStudents();
