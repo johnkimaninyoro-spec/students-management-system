@@ -353,6 +353,7 @@
       </div>
       <button class="login-btn" id="loginBtn" onclick="handleLogin()">Sign In</button>
       <div class="login-error" id="loginError"></div>
+      <div class="register-link">Finance officer? <a href="finance-login.html">Sign in on the finance page</a></div>
       <div class="register-link">
         Don't have an account? <a href="#" onclick="event.preventDefault(); showSignupModal();">Request Access</a>
       </div>
@@ -1368,6 +1369,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);
+    const financePortalEntry = new URLSearchParams(window.location.search).get('portal') === 'finance';
 
 // ============================================================
 // Student photos are resized and stored in Firestore, so Firebase Storage is not required.
@@ -5142,82 +5144,77 @@ function printAnalytics() {
       firebaseLogin();
     };
 
-    // Firebase login function - COMPLETE VERSION
+    // Complete a sign-in for the selected portal after verifying its approved role.
+    async function completeAuthenticatedLogin(firebaseUser, portal, recordLogin = false) {
+      const errorEl = document.getElementById('loginError');
+      const userSnap = await getDoc(doc(db, 'users', firebaseUser.uid));
+      if (!userSnap.exists()) {
+        errorEl.textContent = 'User profile not found. Please contact admin.';
+        await signOut(auth);
+        return false;
+      }
+
+      const userData = userSnap.data();
+      if (userData.approvalStatus === 'pending' || userData.approvalStatus === 'rejected') {
+        errorEl.textContent = userData.approvalStatus === 'pending'
+          ? 'Your account is pending admin approval.'
+          : 'Your account has been rejected. Contact admin.';
+        await signOut(auth);
+        return false;
+      }
+
+      if (portal === 'finance' && userData.role !== 'finance') {
+        errorEl.textContent = 'This page is only for approved finance officers.';
+        await signOut(auth);
+        return false;
+      }
+      if (portal === 'staff' && userData.role === 'finance') {
+        errorEl.innerHTML = 'Finance officers must use the <a href="finance-login.html" style="color:var(--primary-light);font-weight:600;">Finance Officer Login</a>.';
+        await signOut(auth);
+        return false;
+      }
+
+      currentUser = { uid: firebaseUser.uid, email: firebaseUser.email, ...userData };
+      if (recordLogin) {
+        await updateDoc(doc(db, 'users', firebaseUser.uid), {
+          lastLogin: serverTimestamp(),
+          loginCount: (userData.loginCount || 0) + 1
+        });
+      }
+
+      document.getElementById('loginPage').style.display = 'none';
+      document.getElementById('appContainer').style.display = 'block';
+      document.getElementById('currentUserDisplay').textContent = currentUser.fullName || currentUser.email;
+      document.getElementById('currentRoleBadge').textContent = (currentUser.role || '').toUpperCase();
+      setupPermissions();
+      startListeners();
+      showTab(currentUser.role === 'finance' ? 'fees' : 'dashboard');
+      showToast(`Welcome, ${currentUser.fullName || currentUser.email}!`);
+      return true;
+    }
+
     window.firebaseLogin = async function() {
       const email = document.getElementById('loginEmail').value.trim();
       const password = document.getElementById('loginPassword').value;
       const btn = document.getElementById('loginBtn');
       const errorEl = document.getElementById('loginError');
-
-      console.log('🔐 Firebase login attempt:', { email });
       errorEl.textContent = '';
-
       if (!email) { errorEl.textContent = 'Please enter your email'; return; }
       if (!password) { errorEl.textContent = 'Please enter your password'; return; }
 
       btn.disabled = true;
       btn.innerHTML = '<span class="spinner"></span> Signing in...';
-
       try {
-        const userCredential = await signInWithEmailAndPassword(auth, email, password);
-        console.log('✅ Login successful:', userCredential.user.email);
-
-        const userSnap = await getDoc(doc(db, 'users', userCredential.user.uid));
-
-        if (!userSnap.exists()) {
-          errorEl.textContent = 'User profile not found. Please contact admin.';
-          btn.disabled = false;
-          btn.textContent = 'Sign In';
-          return;
-        }
-
-        const userData = userSnap.data();
-
-        if (userData.approvalStatus === 'pending') {
-          errorEl.textContent = '⏳ Your account is pending admin approval.';
-          await signOut(auth);
-          btn.disabled = false;
-          btn.textContent = 'Sign In';
-          return;
-        }
-
-        if (userData.approvalStatus === 'rejected') {
-          errorEl.textContent = '❌ Your account has been rejected. Contact admin.';
-          await signOut(auth);
-          btn.disabled = false;
-          btn.textContent = 'Sign In';
-          return;
-        }
-
-        currentUser = { uid: userCredential.user.uid, email: userCredential.user.email, ...userData };
-
-        await updateDoc(doc(db, 'users', userCredential.user.uid), {
-          lastLogin: serverTimestamp(),
-          loginCount: (userData.loginCount || 0) + 1
-        });
-
-        document.getElementById('loginPage').style.display = 'none';
-        document.getElementById('appContainer').style.display = 'block';
-        document.getElementById('currentUserDisplay').textContent = currentUser.fullName || currentUser.email;
-        document.getElementById('currentRoleBadge').textContent = (currentUser.role || '').toUpperCase();
-
-        setupPermissions();
-        startListeners();
-        showTab(currentUser.role === 'finance' ? 'fees' : 'dashboard');
-        showToast(`Welcome, ${currentUser.fullName || currentUser.email}!`);
-
+        const credential = await signInWithEmailAndPassword(auth, email, password);
+        await completeAuthenticatedLogin(credential.user, 'staff', true);
       } catch (err) {
-        console.error('❌ Login error:', err.code, err.message);
-
+        console.error('Login error:', err.code, err.message);
         if (err.code === 'auth/user-not-found') {
-          errorEl.innerHTML = `
-            No account found with this email.
-            <a href="#" onclick="event.preventDefault(); showSignupModal();" style="color:var(--primary-light);font-weight:600;">Request Access</a>
-          `;
+          errorEl.innerHTML = 'No account found with this email. <a href="#" onclick="event.preventDefault(); showSignupModal();" style="color:var(--primary-light);font-weight:600;">Request Access</a>';
         } else if (err.code === 'auth/user-disabled') {
           errorEl.textContent = 'This account is pending admin approval or has been disabled.';
-        } else if (err.code === 'auth/wrong-password') {
-          errorEl.textContent = 'Incorrect password. Please try again.';
+        } else if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+          errorEl.textContent = 'Email or password is incorrect. Please try again.';
         } else {
           errorEl.textContent = err.message || 'Login failed. Please try again.';
         }
@@ -5226,6 +5223,22 @@ function printAnalytics() {
         btn.textContent = 'Sign In';
       }
     };
+
+    if (financePortalEntry) {
+      onAuthStateChanged(auth, async (firebaseUser) => {
+        if (!firebaseUser || sessionStorage.getItem('financePortalSession') !== '1') {
+          sessionStorage.removeItem('financePortalSession');
+          window.location.replace('finance-login.html');
+          return;
+        }
+        try {
+          const ok = await completeAuthenticatedLogin(firebaseUser, 'finance', false);
+          if (!ok) sessionStorage.removeItem('financePortalSession');
+        } catch (error) {
+          document.getElementById('loginError').textContent = error.message || 'Could not open the finance portal.';
+        }
+      });
+    }
 
     window.testLogin = function() { showToast('Demo login is disabled. Please use your approved account.', 'error'); };
 
@@ -5252,6 +5265,11 @@ function printAnalytics() {
         }
         currentUser = null;
         isTestMode = false;
+        if (financePortalEntry) {
+          sessionStorage.removeItem('financePortalSession');
+          window.location.replace('finance-login.html');
+          return;
+        }
         document.getElementById('loginPage').style.display = 'flex';
         document.getElementById('appContainer').style.display = 'none';
         showToast('Logged out successfully');
