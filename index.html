@@ -354,6 +354,7 @@
       <button class="login-btn" id="loginBtn" onclick="handleLogin()">Sign In</button>
       <div class="login-error" id="loginError"></div>
       <div class="register-link">Finance officer? <a href="finance-login.html">Sign in on the finance page</a></div>
+      <div class="register-link">Director? <a href="director-login.html">Sign in on the director page</a></div>
       <div class="register-link">
         Don't have an account? <a href="#" onclick="event.preventDefault(); showSignupModal();">Request Access</a>
       </div>
@@ -1390,6 +1391,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
     const auth = getAuth(app);
     const db = getFirestore(app);
     const financePortalEntry = new URLSearchParams(window.location.search).get('portal') === 'finance';
+    const directorPortalEntry = new URLSearchParams(window.location.search).get('portal') === 'director';
 
 // ============================================================
 // Student photos are resized and stored in Firestore, so Firebase Storage is not required.
@@ -3908,7 +3910,7 @@ function renderClassAnalytics(className) {
         <div class="registration-stat-card rejected"><div class="stat-number">${stats.rejected}</div><div class="stat-label">❌ Rejected</div></div>
       `;
 
-      const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'director';
+      const isAdmin = currentUser?.role === 'admin';
 
       document.getElementById('registrationsTableBody').innerHTML = filtered.map(r => {
         const statusBadge = r.status === 'pending' ? 'pending-approval-badge pending' : 
@@ -5129,7 +5131,7 @@ function printAnalytics() {
     }
 
     function canSetFeeCharges() {
-      return ['admin', 'director', 'principal'].includes(currentUser?.role || '');
+      return ['admin', 'principal'].includes(currentUser?.role || '');
     }
 
     const FEE_TERMS = ['Term 1', 'Term 2', 'Term 3'];
@@ -5395,7 +5397,7 @@ function printAnalytics() {
     };
 
     async function syncFeeIdentity(studentId, student) {
-      if (!['admin', 'director', 'principal'].includes(currentUser?.role || '')) return;
+      if (!['admin', 'principal'].includes(currentUser?.role || '')) return;
       const accountRef = doc(db, 'feeAccounts', studentId);
       const existing = await getDoc(accountRef);
       const fields = {
@@ -5415,7 +5417,7 @@ function printAnalytics() {
     }
 
     window.syncFeeAccountsFromStudents = async function() {
-      if (!['admin', 'director', 'principal'].includes(currentUser?.role || '')) {
+      if (!['admin', 'principal'].includes(currentUser?.role || '')) {
         showToast('Only an administrator or school leader can sync student accounts', 'error'); return;
       }
       if (!studentsCache.length) { showToast('Student records have not loaded yet', 'warning'); return; }
@@ -5490,8 +5492,15 @@ function printAnalytics() {
         await signOut(auth);
         return false;
       }
-      if (portal === 'staff' && userData.role === 'finance') {
-        errorEl.innerHTML = 'Finance officers must use the <a href="finance-login.html" style="color:var(--primary-light);font-weight:600;">Finance Officer Login</a>.';
+      if (portal === 'director' && userData.role !== 'director') {
+        errorEl.textContent = 'This page is only for approved director accounts.';
+        await signOut(auth);
+        return false;
+      }
+      if (portal === 'staff' && ['finance', 'director'].includes(userData.role)) {
+        const portalName = userData.role === 'finance' ? 'finance' : 'director';
+        const portalFile = userData.role === 'finance' ? 'finance-login.html' : 'director-login.html';
+        errorEl.innerHTML = `${portalName === 'finance' ? 'Finance officers' : 'Directors'} must use the <a href="${portalFile}" style="color:var(--primary-light);font-weight:600;">${portalName === 'finance' ? 'Finance Officer' : 'Director'} Login</a>.`;
         await signOut(auth);
         return false;
       }
@@ -5562,6 +5571,22 @@ function printAnalytics() {
       });
     }
 
+    if (directorPortalEntry) {
+      onAuthStateChanged(auth, async (firebaseUser) => {
+        if (!firebaseUser || sessionStorage.getItem('directorPortalSession') !== '1') {
+          sessionStorage.removeItem('directorPortalSession');
+          window.location.replace('director-login.html');
+          return;
+        }
+        try {
+          const ok = await completeAuthenticatedLogin(firebaseUser, 'director', false);
+          if (!ok) sessionStorage.removeItem('directorPortalSession');
+        } catch (error) {
+          document.getElementById('loginError').textContent = error.message || 'Could not open the director portal.';
+        }
+      });
+    }
+
     window.testLogin = function() { showToast('Demo login is disabled. Please use your approved account.', 'error'); };
 
     window.handleLogout = async function() {
@@ -5588,9 +5613,10 @@ function printAnalytics() {
         }
         currentUser = null;
         isTestMode = false;
-        if (financePortalEntry) {
+        if (financePortalEntry || directorPortalEntry) {
           sessionStorage.removeItem('financePortalSession');
-          window.location.replace('finance-login.html');
+          sessionStorage.removeItem('directorPortalSession');
+          window.location.replace(directorPortalEntry ? 'director-login.html' : 'finance-login.html');
           return;
         }
         document.getElementById('loginPage').style.display = 'flex';
@@ -5692,20 +5718,19 @@ function printAnalytics() {
       if (!currentUser) return;
       const role = currentUser?.role || '';
       const isAdmin = role === 'admin';
-      const isDirector = role === 'director';
       document.getElementById('archiveClearRecordsBtn').style.display = isAdmin ? 'inline-flex' : 'none';
       document.querySelectorAll('#sidebar .nav-item:not(#usersNav):not(#auditNav):not(#registrationsNav):not(#feesNav)').forEach(item => { item.style.display = 'flex'; });
       document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { if (section.id !== 'adminSection' && section.id !== 'financeSection') section.style.display = ''; });
 
-      document.getElementById('adminSection').style.display = (isAdmin || isDirector) ? 'block' : 'none';
-      document.getElementById('usersNav').style.display = isAdmin ? 'flex' : 'none';
-      document.getElementById('auditNav').style.display = isAdmin ? 'flex' : 'none';
-      document.getElementById('registrationsNav').style.display = (isAdmin || isDirector) ? 'flex' : 'none';
+      document.getElementById('adminSection').style.display = (isAdmin || role === 'director') ? 'block' : 'none';
+      document.getElementById('usersNav').style.display = (isAdmin || role === 'director') ? 'flex' : 'none';
+      document.getElementById('auditNav').style.display = (isAdmin || role === 'director') ? 'flex' : 'none';
+      document.getElementById('registrationsNav').style.display = (isAdmin || role === 'director') ? 'flex' : 'none';
       const isFinance = role === 'finance';
-      const canSeeFees = isAdmin || isDirector || role === 'principal' || isFinance;
+      const canSeeFees = isAdmin || role === 'director' || role === 'principal' || isFinance;
       document.getElementById('feesNav').style.display = canSeeFees ? 'flex' : 'none';
       document.getElementById('financeSection').style.display = canSeeFees ? 'block' : 'none';
-      document.getElementById('syncFeeAccountsBtn').style.display = (isAdmin || isDirector || role === 'principal') ? 'inline-flex' : 'none';
+      document.getElementById('syncFeeAccountsBtn').style.display = (isAdmin || role === 'principal') ? 'inline-flex' : 'none';
       if (isFinance) {
         document.querySelectorAll('#sidebar .nav-item').forEach(item => { if (item.id !== 'feesNav') item.style.display = 'none'; });
         document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { if (section.id !== 'financeSection') section.style.display = 'none'; });
@@ -5718,13 +5743,12 @@ function printAnalytics() {
       if (!currentUser) return false;
       const role = currentUser.role;
       const isAdmin = role === 'admin';
-      const isDirector = role === 'director';
       const isPrincipal = role === 'principal';
       const isSecretary = role === 'secretary';
       const isTeacher = role === 'teacher';
       const isClinician = ['doctor', 'nurse', 'hrio', 'radiographer', 'clinician', 'labtech'].includes(role);
 
-      if (isAdmin || isDirector || isPrincipal) return true;
+      if (isAdmin || isPrincipal) return true;
       if (isSecretary && (tab === 'students' || tab === 'grades')) return true;
       if (isTeacher && (tab === 'students' || tab === 'grades' || tab === 'attendance')) return true;
       if (isClinician && tab === 'clinic') return true;
@@ -5736,13 +5760,12 @@ function printAnalytics() {
       if (!currentUser) return false;
       const role = currentUser.role;
       const isAdmin = role === 'admin';
-      const isDirector = role === 'director';
       const isPrincipal = role === 'principal';
       const isSecretary = role === 'secretary';
       const isTeacher = role === 'teacher';
       const isClinician = ['doctor', 'nurse', 'hrio', 'radiographer', 'clinician', 'labtech'].includes(role);
 
-      if (isAdmin || isDirector || isPrincipal) return true;
+      if (isAdmin || isPrincipal) return true;
       if (isSecretary && (tab === 'students' || tab === 'grades')) return true;
       if (isTeacher && (tab === 'students' || tab === 'grades' || tab === 'attendance')) return true;
       if (isClinician && tab === 'clinic') return true;
@@ -5754,13 +5777,12 @@ function printAnalytics() {
       if (!currentUser) return false;
       const role = currentUser.role;
       const isAdmin = role === 'admin';
-      const isDirector = role === 'director';
       const isPrincipal = role === 'principal';
       const isSecretary = role === 'secretary';
       const isTeacher = role === 'teacher';
       const isClinician = ['doctor', 'nurse', 'hrio', 'radiographer', 'clinician', 'labtech'].includes(role);
 
-      if (isAdmin || isDirector || isPrincipal) return true;
+      if (isAdmin || isPrincipal) return true;
       if (isSecretary && (tab === 'students' || tab === 'grades')) return true;
       if (isTeacher && (tab === 'students' || tab === 'grades' || tab === 'attendance')) return true;
       if (isClinician && tab === 'clinic') return true;

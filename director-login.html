@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Director Sign In | Mara Christian High School</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px; font-family: Arial, sans-serif; color: #243447; background: linear-gradient(135deg, #173b5e, #2e86c1, #18a999); }
+    .card { width: 100%; max-width: 420px; padding: 38px 34px; border-radius: 16px; background: #fff; box-shadow: 0 20px 60px #071c2a55; }
+    .brand { text-align: center; margin-bottom: 26px; }
+    .brand img { max-height: 78px; width: auto; max-width: 180px; object-fit: contain; }
+    .motto { display: block; margin-top: 8px; color: #667788; font-size: 12px; letter-spacing: 1.5px; }
+    h1 { margin: 0 0 8px; text-align: center; font-size: 24px; }
+    .intro { margin: 0 0 24px; text-align: center; color: #667788; font-size: 14px; line-height: 1.5; }
+    label { display: block; margin: 16px 0 6px; font-size: 14px; font-weight: 600; }
+    input { width: 100%; padding: 12px 14px; border: 1px solid #cbd5df; border-radius: 8px; font-size: 15px; }
+    input:focus { outline: 2px solid #2e86c1; border-color: transparent; }
+    button { width: 100%; margin-top: 22px; padding: 13px; border: 0; border-radius: 8px; color: #fff; background: #1a5276; font-size: 16px; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .65; cursor: wait; }
+    #error { min-height: 24px; margin-top: 12px; color: #b42318; font-size: 14px; text-align: center; }
+    .back { margin-top: 14px; text-align: center; font-size: 14px; }
+    a { color: #1a6a9c; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand">
+      <img src="https://raw.githubusercontent.com/johnkimaninyoro-spec/students-management-system/main/MCHSLogo.png" alt="Mara Christian High School logo">
+      <span class="motto">EDUCATING FOR ETERNITY</span>
+    </div>
+    <h1>Director Sign In</h1>
+    <p class="intro">Sign in with your approved director account to view school records.</p>
+    <form id="directorLoginForm">
+      <label for="email">Email address</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button id="submitButton" type="submit">Sign In as Director</button>
+      <div id="error" role="alert" aria-live="polite"></div>
+    </form>
+    <div class="back"><a href="index.html">Back to staff login</a></div>
+  </main>
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+    import { getAuth, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
+    import { getFirestore, doc, getDoc, updateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+
+    const app = initializeApp({
+      apiKey: 'AIzaSyDH5MhXMp5WCXLdBtsNaVz1bPs13DrOkFw',
+      authDomain: 'mara-christian-school.firebaseapp.com',
+      projectId: 'mara-christian-school',
+      messagingSenderId: '348620195835',
+      appId: '1:348620195835:web:dba83222f99204cd62ed5e'
+    });
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const form = document.getElementById('directorLoginForm');
+    const button = document.getElementById('submitButton');
+    const error = document.getElementById('error');
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      error.textContent = '';
+      button.disabled = true;
+      button.textContent = 'Signing in?';
+      try {
+        const credential = await signInWithEmailAndPassword(auth, document.getElementById('email').value.trim(), document.getElementById('password').value);
+        const profile = await getDoc(doc(db, 'users', credential.user.uid));
+        const userData = profile.exists() ? profile.data() : null;
+        if (!userData || userData.role !== 'director' || userData.approvalStatus === 'pending' || userData.approvalStatus === 'rejected') {
+          await signOut(auth);
+          throw new Error('This sign-in is for approved director accounts only.');
+        }
+        await updateDoc(doc(db, 'users', credential.user.uid), {
+          lastLogin: serverTimestamp(),
+          loginCount: (userData.loginCount || 0) + 1
+        });
+        sessionStorage.setItem('directorPortalSession', '1');
+        window.location.replace('index.html?portal=director');
+      } catch (err) {
+        error.textContent = err.message || 'Could not sign in. Check your email and password.';
+        button.disabled = false;
+        button.textContent = 'Sign In as Director';
+      }
+    });
+  </script>
+</body>
+</html>

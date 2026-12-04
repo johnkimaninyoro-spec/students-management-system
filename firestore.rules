@@ -29,7 +29,7 @@ service cloud.firestore {
       return approved() && role() in ['admin', 'director', 'principal', 'finance'];
     }
     function canEditFeeSetup() {
-      return approved() && role() in ['admin', 'director', 'principal'];
+      return approved() && role() in ['admin', 'principal'];
     }
     function financeEligibleStudent(studentId) {
       let studentPath = /databases/$(database)/documents/feeAccounts/$(studentId);
@@ -49,12 +49,12 @@ service cloud.firestore {
     match /users/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || isAdminOrDirector());
       allow list: if isAdminOrDirector();
-      allow create: if isAdminOrDirector() ||
+      allow create: if role() == 'admin' && approved() ||
         (signedIn() && request.auth.uid == uid &&
          request.resource.data.role is string &&
          allowedRequestedRole(request.resource.data.role) &&
          request.resource.data.approvalStatus == 'pending');
-      allow update: if isAdminOrDirector() ||
+      allow update: if role() == 'admin' && approved() ||
         (signedIn() && request.auth.uid == uid &&
          request.resource.data.diff(resource.data).affectedKeys()
            .hasOnly(['lastLogin', 'loginCount']));
@@ -66,7 +66,7 @@ service cloud.firestore {
       allow create: if signedIn() && request.auth.uid == uid &&
         allowedRequestedRole(request.resource.data.requestedRole) &&
         request.resource.data.status == 'pending';
-      allow update, delete: if isAdminOrDirector();
+      allow update, delete: if role() == 'admin' && approved();
     }
 
     match /feeAccounts/{studentId} {
@@ -104,15 +104,21 @@ service cloud.firestore {
     }
 
     match /auditLog/{entryId} {
-      allow read: if role() == 'admin' && approved();
-      allow create: if approved() && !isFinance();
+      allow read: if approved() && role() in ['admin', 'director'];
+      allow create: if approved() && role() != 'finance' && role() != 'director';
       allow update, delete: if role() == 'admin' && approved();
     }
 
     // Finance accounts are the only school records available to the finance role.
-    // Other approved roles retain the existing app's access to its school collections.
+    // Directors may view all regular school collections but cannot change them.
     match /{collectionName}/{document=**} {
-      allow read, write: if approved() && !isFinance() &&
+      allow read: if approved() && !isFinance() &&
+        collectionName != 'users' &&
+        collectionName != 'pendingRegistrations' &&
+        collectionName != 'feeAccounts' &&
+        collectionName != 'feePayments' &&
+        collectionName != 'auditLog';
+      allow write: if approved() && !isFinance() && role() != 'director' &&
         collectionName != 'users' &&
         collectionName != 'pendingRegistrations' &&
         collectionName != 'feeAccounts' &&
