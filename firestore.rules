@@ -105,7 +105,7 @@ service cloud.firestore {
     match /feePayments/{paymentId} {
       allow read: if approved() && (
         role() in ['admin', 'director'] ||
-        (role() == 'finance' && resource.data.studentClass is string &&
+        (role() == 'finance' &&
          resource.data.studentClass != 'Form 3 East' && resource.data.studentClass != 'Form 3 West')
       );
       allow create: if approved() && role() == 'finance' &&
