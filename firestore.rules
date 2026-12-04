@@ -93,7 +93,7 @@ service cloud.firestore {
 
     // Clinical portal users can look up student identity for clinic visits only.
     match /students/{studentId} {
-      allow read: if approved() && isClinicPortalRole();
+      allow read: if approved() && (canViewDiscipline() || isClinicPortalRole());
       allow write: if approved() && !isClinicPortalRole() && !isFinance() && role() != 'director';
     }
 
