@@ -3498,7 +3498,7 @@ window.filterClinicStudentDropdown = function(searchTerm) {
     }
 
     window.showDirectorAttendanceClass = function(className) {
-      selectedDirectorAttendanceClass = className;
+      selectedDirectorAttendanceClass = selectedDirectorAttendanceClass === className ? '' : className;
       renderAttendance();
     };
 
