@@ -421,7 +421,7 @@
         <div class="nav-item" onclick="showTab('attendance')" data-tab="attendance"><span class="icon">📋</span> Student Attendance</div>
         <div class="nav-item" onclick="showTab('classPerformance')" data-tab="classPerformance"><span class="icon">📈</span> Class Performance</div>
 
-        <div class="sidebar-section">⚠️ Discipline</div>
+        <div class="sidebar-section" id="disciplineSection">⚠️ Discipline</div>
         <div class="nav-item" onclick="showTab('warnings')" data-tab="warnings"><span class="icon">⚠️</span> Warnings</div>
         <div class="nav-item" onclick="showTab('suspensions')" data-tab="suspensions"><span class="icon">🚫</span> Suspensions</div>
         <div class="nav-item" onclick="showTab('expulsions')" data-tab="expulsions"><span class="icon">❌</span> Expulsions</div>
@@ -1218,8 +1218,11 @@ const ACADEMIC_YEARS = window.ACADEMIC_YEARS;
 const CURRENT_YEAR = window.CURRENT_YEAR;
     const REFERRAL_OPTIONS = ['None', 'Dentist', 'Eye Specialist', 'Orthopedic', 'Dermatologist', 'ENT Specialist', 'Psychologist', 'Nutritionist', 'Other'];
     const CONDITIONS = ['New Illness', 'Pre-existing Condition', 'Injury', 'Chronic Condition'];
-    const ROLES = ['admin', 'principal', 'teacher', 'nurse', 'doctor', 'secretary', 'director', 'hrio', 'nutritionist', 'labtech', 'radiographer', 'maintenance', 'finance'];
+    const ROLES = ['admin', 'principal', 'deputy principal', 'teacher', 'nurse', 'doctor', 'secretary', 'director', 'hrio', 'nutritionist', 'labtech', 'radiographer', 'maintenance', 'finance'];
     const CLINIC_PORTAL_ROLES = ['doctor', 'nurse', 'clinician', 'hrio', 'radiographer', 'labtech'];
+    const DISCIPLINE_TABS = ['warnings', 'suspensions', 'expulsions'];
+    const DISCIPLINE_VIEW_ROLES = ['admin', 'director', 'principal', 'deputy principal'];
+    function canViewDiscipline() { return DISCIPLINE_VIEW_ROLES.includes(String(currentUser?.role || '').toLowerCase().replace(/[_-]+/g, ' ').trim()); }
     const DORMS = ['Boys Dorm (Upstairs)', 'Boys Dorm (Downstairs)', 'Girls Dorm (Upstairs)', 'Girls Dorm (Downstairs)'];
 
     // HELPER FUNCTIONS
@@ -5140,7 +5143,7 @@ function printAnalytics() {
     // SCHOOL FEES
     // ============================================================
     function canManageFees() {
-      return ['admin', 'director', 'principal', 'finance'].includes(currentUser?.role || '');
+      return ['admin', 'director', 'finance'].includes(currentUser?.role || '');
     }
 
     function canSetFeeCharges() {
@@ -5775,10 +5778,13 @@ function printAnalytics() {
       document.getElementById('auditNav').style.display = (isAdmin || role === 'director') ? 'flex' : 'none';
       document.getElementById('registrationsNav').style.display = (isAdmin || role === 'director') ? 'flex' : 'none';
       const isFinance = role === 'finance';
-      const canSeeFees = isAdmin || role === 'director' || role === 'principal' || isFinance;
+      const canSeeFees = isAdmin || role === 'director' || isFinance;
       document.getElementById('feesNav').style.display = canSeeFees ? 'flex' : 'none';
       document.getElementById('financeSection').style.display = canSeeFees ? 'block' : 'none';
-      document.getElementById('syncFeeAccountsBtn').style.display = (isAdmin || role === 'principal') ? 'inline-flex' : 'none';
+      document.getElementById('syncFeeAccountsBtn').style.display = isAdmin ? 'inline-flex' : 'none';
+      const canSeeDiscipline = canViewDiscipline();
+      document.getElementById('disciplineSection').style.display = canSeeDiscipline ? '' : 'none';
+      DISCIPLINE_TABS.forEach(tab => { document.querySelector(`[data-tab="${tab}"]`).style.display = canSeeDiscipline ? 'flex' : 'none'; });
       if (isFinance) {
         document.querySelectorAll('#sidebar .nav-item').forEach(item => { if (item.id !== 'feesNav') item.style.display = 'none'; });
         document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { if (section.id !== 'financeSection') section.style.display = 'none'; });
@@ -5842,7 +5848,7 @@ function printAnalytics() {
     // ============================================================
     function startListeners() {
       if (isTestMode) return;
-      if (['admin','director','principal'].includes(currentUser?.role || '')) {
+      if (['admin','director'].includes(currentUser?.role || '')) {
         unsubscribers.push(onSnapshot(collection(db, 'feePayments'), (snap) => {
           feePaymentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
           if (activeTab === 'fees') renderFees();
@@ -5874,10 +5880,12 @@ function printAnalytics() {
         return;
       }
 
-      unsubscribers.push(onSnapshot(collection(db, 'feeAccounts'), (snap) => {
-        feeAccountsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        if (activeTab === 'fees') renderFees();
-      }, (error) => showToast('Could not load fee records: ' + error.message, 'error')));
+      if (canManageFees()) {
+        unsubscribers.push(onSnapshot(collection(db, 'feeAccounts'), (snap) => {
+          feeAccountsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (activeTab === 'fees') renderFees();
+        }, (error) => showToast('Could not load fee records: ' + error.message, 'error')));
+      }
 
       unsubscribers.push(onSnapshot(collection(db, 'students'), (snap) => {
         studentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -5894,20 +5902,22 @@ function printAnalytics() {
         refreshCurrentView();
       }));
 
-      unsubscribers.push(onSnapshot(collection(db, 'warnings'), (snap) => {
-        warningsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        refreshCurrentView();
-      }));
+      if (canViewDiscipline()) {
+        unsubscribers.push(onSnapshot(collection(db, 'warnings'), (snap) => {
+          warningsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          refreshCurrentView();
+        }));
 
-      unsubscribers.push(onSnapshot(collection(db, 'suspensions'), (snap) => {
-        suspensionsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        refreshCurrentView();
-      }));
+        unsubscribers.push(onSnapshot(collection(db, 'suspensions'), (snap) => {
+          suspensionsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          refreshCurrentView();
+        }));
 
-      unsubscribers.push(onSnapshot(collection(db, 'expulsions'), (snap) => {
-        expulsionsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        refreshCurrentView();
-      }));
+        unsubscribers.push(onSnapshot(collection(db, 'expulsions'), (snap) => {
+          expulsionsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          refreshCurrentView();
+        }));
+      }
 
       unsubscribers.push(onSnapshot(collection(db, 'clinic'), (snap) => {
         clinicCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -5966,14 +5976,16 @@ function printAnalytics() {
       const role = currentUser?.role || '';
       const financeOnly = role === 'finance';
       const clinicOnly = CLINIC_PORTAL_ROLES.includes(role);
-      const canAccessFees = ['admin', 'director', 'principal', 'finance'].includes(role);
+      const canAccessFees = ['admin', 'director', 'finance'].includes(role);
+      const requestingDiscipline = DISCIPLINE_TABS.includes(tabName);
       if (clinicOnly && tabName !== 'clinic') {
         showToast('Clinical Officers can access Clinic Visits only', 'error');
         tabName = 'clinic';
       }
-      if ((financeOnly && tabName !== 'fees') || (tabName === 'fees' && !canAccessFees)) {
+      if ((financeOnly && tabName !== 'fees') || (tabName === 'fees' && !canAccessFees) || (requestingDiscipline && !canViewDiscipline())) {
         showToast('You do not have access to that section', 'error');
         if (financeOnly && activeTab !== 'fees') window.showTab('fees');
+        else if (!clinicOnly && tabName !== 'dashboard') window.showTab('dashboard');
         return;
       }
       activeTab = tabName;
@@ -6148,6 +6160,12 @@ const filteredGrades = filterGradesByYear(gradesCache);
         <div class="stat-card" style="border-top-color:#f39c12;" onclick="applyStudentFilter('status','Day Scholar','Day Scholars')"><span class="stat-icon">🚶</span><div class="stat-number">${dayScholars}</div><div class="stat-label">Day Scholars</div><div class="click-hint">Click to filter</div></div>
         <div class="stat-card" style="border-top-color:#e67e22;" onclick="showTab('maintenance')"><span class="stat-icon">🔧</span><div class="stat-number">${pendingMaintenance}</div><div class="stat-label">Pending Maintenance</div><div class="click-hint">Click to view</div></div>
       `;
+      }
+
+      if (!canViewDiscipline()) {
+        Array.from(dashboardStats.children).forEach(card => {
+          if (DISCIPLINE_TABS.some(tab => card.getAttribute('onclick')?.includes(`showTab('${tab}')`))) card.remove();
+        });
       }
 
       document.getElementById('staffBreakdownStats').innerHTML = `

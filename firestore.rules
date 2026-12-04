@@ -29,9 +29,15 @@ service cloud.firestore {
       return approved() && role() in ['admin', 'director'];
     }
     function canManageFees() {
-      return approved() && role() in ['admin', 'director', 'principal', 'finance'];
+      return approved() && role() in ['admin', 'director', 'finance'];
     }
     function canEditFeeSetup() {
+      return approved() && role() in ['admin', 'principal'];
+    }
+    function canViewDiscipline() {
+      return approved() && role() in ['admin', 'director', 'principal', 'deputy principal', 'deputy_principal', 'deputy-principal'];
+    }
+    function canManageDiscipline() {
       return approved() && role() in ['admin', 'principal'];
     }
     function financeEligibleStudent(studentId) {
@@ -44,7 +50,7 @@ service cloud.firestore {
     function allowedRequestedRole(value) {
       return value in [
         'teacher', 'nurse', 'doctor', 'maintenance', 'finance',
-        'secretary', 'principal', 'director', 'hrio', 'nutritionist',
+        'secretary', 'principal', 'deputy principal', 'director', 'hrio', 'nutritionist',
         'labtech', 'radiographer'
       ];
     }
@@ -74,7 +80,7 @@ service cloud.firestore {
 
     match /feeAccounts/{studentId} {
       allow read: if approved() && (
-        role() in ['admin', 'director', 'principal'] ||
+        role() in ['admin', 'director'] ||
         (role() == 'finance' && resource.data.class is string &&
          resource.data.class != 'Form 3 East' && resource.data.class != 'Form 3 West')
       );
@@ -98,7 +104,7 @@ service cloud.firestore {
 
     match /feePayments/{paymentId} {
       allow read: if approved() && (
-        role() in ['admin', 'director', 'principal'] ||
+        role() in ['admin', 'director'] ||
         (role() == 'finance' && resource.data.studentClass is string &&
          resource.data.studentClass != 'Form 3 East' && resource.data.studentClass != 'Form 3 West')
       );
@@ -123,6 +129,21 @@ service cloud.firestore {
       allow update, delete: if role() == 'admin' && approved();
     }
 
+    match /warnings/{warningId} {
+      allow read: if canViewDiscipline();
+      allow create, update, delete: if canManageDiscipline();
+    }
+
+    match /suspensions/{suspensionId} {
+      allow read: if canViewDiscipline();
+      allow create, update, delete: if canManageDiscipline();
+    }
+
+    match /expulsions/{expulsionId} {
+      allow read: if canViewDiscipline();
+      allow create, update, delete: if canManageDiscipline();
+    }
+
     // Finance accounts are the only school records available to the finance role.
     // Directors may view all regular school collections but cannot change them.
     match /{collectionName}/{document=**} {
@@ -133,6 +154,9 @@ service cloud.firestore {
         collectionName != 'feeAccounts' &&
         collectionName != 'feePayments' &&
         collectionName != 'auditLog' &&
+        collectionName != 'warnings' &&
+        collectionName != 'suspensions' &&
+        collectionName != 'expulsions' &&
         collectionName != 'students' &&
         collectionName != 'clinic';
       allow write: if approved() && !isFinance() && role() != 'director' &&
@@ -142,6 +166,9 @@ service cloud.firestore {
         collectionName != 'feeAccounts' &&
         collectionName != 'feePayments' &&
         collectionName != 'auditLog' &&
+        collectionName != 'warnings' &&
+        collectionName != 'suspensions' &&
+        collectionName != 'expulsions' &&
         collectionName != 'students' &&
         collectionName != 'clinic';
     }
