@@ -993,6 +993,7 @@
               <div class="share-btn-group no-print">
                 <button class="btn btn-print btn-sm" onclick="printTab('users')">🖨️ Print</button>
                 <button class="btn btn-share btn-sm" onclick="shareTab('users')">📤 Share</button>
+                <button class="btn btn-danger btn-sm" id="archiveClearRecordsBtn" onclick="openRecordsArchiveTool()" style="display:none;">Archive &amp; clear old records</button>
                 <button class="btn btn-primary" onclick="showAddUserModal()">+ Add User</button>
               </div>
             </div>
@@ -1121,7 +1122,7 @@
     } from "firebase/auth";
     import {
       getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc,
-      getDoc, getDocs, onSnapshot, serverTimestamp, query, where, orderBy
+      getDoc, getDocs, onSnapshot, serverTimestamp, query, where, orderBy, writeBatch
     } from "firebase/firestore";
 
     // GLOBAL STATE
@@ -1144,6 +1145,7 @@
     let auditCache = [];
     let maintenanceCache = [];
     let pendingRegistrationsCache = [];
+    let preparedRecordsArchive = null;
     let chartInstances = {};
     let unsubscribers = [];
     let currentWarningFile = null;
@@ -4893,6 +4895,164 @@ function printAnalytics() {
       } catch (err) { showToast('Error: ' + err.message, 'error'); }
     };
 
+    const ARCHIVE_STUDENT_COLLECTIONS = ['students', 'grades', 'attendance', 'warnings', 'suspensions', 'expulsions', 'clinic', 'prefects', 'feeAccounts', 'feePayments'];
+    function encodeArchiveValue(value) {
+      if (value && typeof value.toDate === 'function' && typeof value.seconds === 'number') {
+        return { __type: 'FirestoreTimestamp', seconds: value.seconds, nanoseconds: value.nanoseconds };
+      }
+      if (value instanceof Date) return { __type: 'Date', value: value.toISOString() };
+      if (Array.isArray(value)) return value.map(encodeArchiveValue);
+      if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, encodeArchiveValue(item)]));
+      return value;
+    }
+
+    async function collectOldSchoolRecords() {
+      const coreSnapshots = await Promise.all(ARCHIVE_STUDENT_COLLECTIONS.map(name => getDocs(collection(db, name))));
+      const records = {};
+      ARCHIVE_STUDENT_COLLECTIONS.forEach((name, index) => {
+        records[name] = coreSnapshots[index].docs.map(item => ({ id: item.id, data: encodeArchiveValue(item.data()) })).sort((a,b) => a.id.localeCompare(b.id));
+      });
+      const [teachersSnap, teacherAttendanceSnap, usersSnap, registrationsSnap] = await Promise.all([
+        getDocs(collection(db, 'teachers')),
+        getDocs(collection(db, 'teacherAttendance')),
+        getDocs(collection(db, 'users')),
+        getDocs(collection(db, 'pendingRegistrations'))
+      ]);
+      records.teachers = teachersSnap.docs
+        .filter(item => !item.data().type || item.data().type === 'teaching')
+        .map(item => ({ id: item.id, data: encodeArchiveValue(item.data()) })).sort((a,b) => a.id.localeCompare(b.id));
+      const teachingIds = new Set(records.teachers.map(item => item.id));
+      records.teacherAttendance = teacherAttendanceSnap.docs
+        .filter(item => teachingIds.has(item.data().teacherId))
+        .map(item => ({ id: item.id, data: encodeArchiveValue(item.data()) })).sort((a,b) => a.id.localeCompare(b.id));
+      records.users = usersSnap.docs
+        .filter(item => ['teacher', 'secretary'].includes(item.data().role))
+        .map(item => ({ id: item.id, data: encodeArchiveValue(item.data()) })).sort((a,b) => a.id.localeCompare(b.id));
+      records.pendingRegistrations = registrationsSnap.docs
+        .filter(item => ['teacher', 'secretary'].includes(item.data().requestedRole))
+        .map(item => ({ id: item.id, data: encodeArchiveValue(item.data()) })).sort((a,b) => a.id.localeCompare(b.id));
+      return records;
+    }
+
+    function recordsFingerprint(records) {
+      return JSON.stringify(records);
+    }
+
+    function renderArchivePreview(records, downloaded) {
+      const preview = document.getElementById('recordsArchivePreview');
+      const clearBox = document.getElementById('recordsArchiveClearBox');
+      if (!preview || !clearBox) return;
+      const labels = {
+        students: 'Student records', grades: 'Grades', attendance: 'Student attendance', warnings: 'Warnings',
+        suspensions: 'Suspensions', expulsions: 'Expulsions', clinic: 'Clinic records', prefects: 'Student prefect roles',
+        feeAccounts: 'Student fee accounts', feePayments: 'Fee receipts', teachers: 'Teaching staff records',
+        teacherAttendance: 'Teaching staff attendance', users: 'Teacher and secretary app profiles',
+        pendingRegistrations: 'Teacher and secretary registration requests'
+      };
+      preview.innerHTML = '<h4>Backup contents</h4><ul>' + Object.entries(records).map(([name, rows]) => '<li>' + escapeFeeText(labels[name] || name) + ': <strong>' + rows.length + '</strong></li>').join('') + '</ul>' +
+        '<p><strong>Total records:</strong> ' + Object.values(records).reduce((sum, rows) => sum + rows.length, 0) + '</p>' +
+        '<p>Staff accounts with the admin, director, principal, and finance roles are kept.</p>';
+      clearBox.style.display = downloaded ? 'block' : 'none';
+      const check = document.getElementById('confirmRecordsArchiveSaved');
+      const phrase = document.getElementById('recordsArchiveConfirmText');
+      const deleteButton = document.getElementById('deleteArchivedRecordsBtn');
+      if (check && phrase && deleteButton) deleteButton.disabled = !(downloaded && check.checked && phrase.value.trim() === 'CLEAR STUDENT AND TEACHER RECORDS');
+    }
+
+    window.openRecordsArchiveTool = async function() {
+      if (currentUser?.role !== 'admin') { showToast('Only the admin can archive or clear school records', 'error'); return; }
+      preparedRecordsArchive = null;
+      const html = '<p>This archive contains all student records and linked school, health, discipline, and fee records, plus teaching staff records and teacher/secretary app profiles. Other staff profiles and maintenance records are kept.</p>' +
+        '<p>Teacher/secretary Firebase sign-in identities are separate from their app profiles. This tool will remove their app profiles so they can no longer sign in, but their Firebase Authentication identities must be removed separately in Firebase Console.</p>' +
+        '<button class="btn btn-primary" id="prepareRecordsArchiveBtn" onclick="prepareRecordsArchive()">Scan and prepare local backup</button>' +
+        '<div id="recordsArchivePreview" style="margin-top:14px;"></div>' +
+        '<div id="recordsArchiveClearBox" style="display:none;margin-top:18px;padding:14px;border:1px solid #e0b0b0;border-radius:8px;">' +
+        '<p>Download and save the backup file on this computer. To enable clearing, confirm you saved it and type the phrase shown below.</p>' +
+        '<label style="display:block;margin:10px 0;"><input type="checkbox" id="confirmRecordsArchiveSaved" onchange="updateArchiveClearButton()"> I saved the downloaded archive on this computer.</label>' +
+        '<p><code>CLEAR STUDENT AND TEACHER RECORDS</code></p>' +
+        '<input type="text" id="recordsArchiveConfirmText" oninput="updateArchiveClearButton()" style="width:100%;padding:10px;" placeholder="Type the confirmation phrase exactly">' +
+        '<button class="btn btn-danger" id="deleteArchivedRecordsBtn" onclick="clearArchivedRecords()" disabled style="margin-top:12px;">Permanently clear archived records</button></div>';
+      openModal('Archive and clear old records', html);
+    };
+
+    window.prepareRecordsArchive = async function() {
+      if (currentUser?.role !== 'admin') { showToast('Only the admin can prepare this archive', 'error'); return; }
+      const button = document.getElementById('prepareRecordsArchiveBtn');
+      if (button) { button.disabled = true; button.textContent = 'Reading records…'; }
+      try {
+        const records = await collectOldSchoolRecords();
+        const createdAt = new Date().toISOString();
+        const archive = { archiveType: 'Mara Christian School student and teaching staff records', projectId: firebaseConfig.projectId, createdAt, records };
+        const json = JSON.stringify(archive, null, 2);
+        preparedRecordsArchive = { records, json, fingerprint: recordsFingerprint(records), downloaded: false };
+        renderArchivePreview(records, false);
+        const preview = document.getElementById('recordsArchivePreview');
+        preview.insertAdjacentHTML('beforeend', '<button class="btn btn-success" onclick="downloadRecordsArchive()" style="margin-top:8px;">Download JSON backup to this computer</button>');
+        if (button) { button.disabled = false; button.textContent = 'Scan again'; }
+      } catch (error) {
+        if (button) { button.disabled = false; button.textContent = 'Try scanning again'; }
+        showToast('Could not prepare the archive: ' + error.message, 'error');
+      }
+    };
+
+    window.downloadRecordsArchive = function() {
+      if (!preparedRecordsArchive || currentUser?.role !== 'admin') { showToast('Prepare the archive first', 'error'); return; }
+      const blob = new Blob([preparedRecordsArchive.json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'MCHS_Student_Teacher_Records_Archive_' + new Date().toISOString().slice(0,10) + '.json';
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      preparedRecordsArchive.downloaded = true;
+      renderArchivePreview(preparedRecordsArchive.records, true);
+      showToast('Archive downloaded. Save it before clearing records.');
+    };
+
+    window.updateArchiveClearButton = function() {
+      if (preparedRecordsArchive) renderArchivePreview(preparedRecordsArchive.records, preparedRecordsArchive.downloaded);
+    };
+
+    window.clearArchivedRecords = async function() {
+      if (currentUser?.role !== 'admin' || !preparedRecordsArchive?.downloaded) { showToast('Download the archive first', 'error'); return; }
+      const check = document.getElementById('confirmRecordsArchiveSaved');
+      const phrase = document.getElementById('recordsArchiveConfirmText');
+      if (!check?.checked || phrase?.value.trim() !== 'CLEAR STUDENT AND TEACHER RECORDS') { showToast('Confirm the saved archive and type the required phrase', 'error'); return; }
+      if (!confirm('This will permanently delete the archived student records, teaching staff records, and teacher/secretary app profiles from the live school database. Continue?')) return;
+      const deleteButton = document.getElementById('deleteArchivedRecordsBtn');
+      if (deleteButton) { deleteButton.disabled = true; deleteButton.textContent = 'Checking and clearing…'; }
+      try {
+        const currentRecords = await collectOldSchoolRecords();
+        if (recordsFingerprint(currentRecords) !== preparedRecordsArchive.fingerprint) {
+          preparedRecordsArchive = null;
+          renderArchivePreview({}, false);
+          showToast('Records changed after the backup. Prepare and download a fresh archive before clearing.', 'error');
+          return;
+        }
+        const deletions = [];
+        Object.entries(currentRecords).forEach(([name, rows]) => rows.forEach(row => deletions.push({ collection: name, id: row.id })));
+        for (let index = 0; index < deletions.length; index += 400) {
+          const batch = writeBatch(db);
+          deletions.slice(index, index + 400).forEach(item => batch.delete(doc(db, item.collection, item.id)));
+          await batch.commit();
+        }
+        studentsCache = []; gradesCache = []; attendanceCache = []; warningsCache = []; suspensionsCache = [];
+        expulsionsCache = []; clinicCache = []; prefectsCache = []; feeAccountsCache = []; feePaymentsCache = [];
+        teachersCache = teachersCache.filter(t => t.type && t.type !== 'teaching');
+        const removedTeacherIds = new Set(currentRecords.teachers.map(t => t.id));
+        teacherAttCache = teacherAttCache.filter(a => !removedTeacherIds.has(a.teacherId));
+        usersCache = usersCache.filter(u => !['teacher','secretary'].includes(u.role));
+        pendingRegistrationsCache = pendingRegistrationsCache.filter(r => !['teacher','secretary'].includes(r.requestedRole));
+        preparedRecordsArchive = null;
+        closeModal();
+        refreshCurrentView();
+        showToast('Archived records cleared. Admin and finance profiles remain. Remove teacher/secretary sign-in identities separately in Firebase Console.', 'success', 9000);
+      } catch (error) {
+        if (deleteButton) { deleteButton.disabled = false; deleteButton.textContent = 'Retry clearing after backup'; }
+        showToast('Cleanup stopped: ' + error.message + '. The archive remains available.', 'error');
+      }
+    };
+
     // ============================================================
     // SPONSORSHIP EDIT
     // ============================================================
@@ -5533,6 +5693,7 @@ function printAnalytics() {
       const role = currentUser?.role || '';
       const isAdmin = role === 'admin';
       const isDirector = role === 'director';
+      document.getElementById('archiveClearRecordsBtn').style.display = isAdmin ? 'inline-flex' : 'none';
       document.querySelectorAll('#sidebar .nav-item:not(#usersNav):not(#auditNav):not(#registrationsNav):not(#feesNav)').forEach(item => { item.style.display = 'flex'; });
       document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { if (section.id !== 'adminSection' && section.id !== 'financeSection') section.style.display = ''; });
 
