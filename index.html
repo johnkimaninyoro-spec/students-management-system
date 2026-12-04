@@ -5397,7 +5397,7 @@ function printAnalytics() {
       });
       classBody.innerHTML = Array.from(byClass.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([className, row]) =>
         '<tr><td>' + escapeFeeText(className) + '</td><td>' + row.students + '</td><td>' + formatKES(row.charged) + '</td><td>' + formatKES(row.paid) + '</td><td><strong>' + formatKES(row.balance) + '</strong></td></tr>'
-      ).join('') || '<tr><td colspan="5" style="text-align:center;color:#999;padding:16px;">No fee accounts found.</td></tr>';
+      ).join('') || '<tr><td colspan="5" style="text-align:center;color:#999;padding:16px;">' + (currentUser?.role === 'finance' ? 'No finance accounts are set up yet. Ask an administrator to sync student accounts.' : 'No fee accounts found. Use “Sync student accounts” to create finance records for enrolled students.') + '</td></tr>';
 
       body.innerHTML = !search ? '' : filtered.map(account => {
         const current = totalsFor(account);
@@ -5412,7 +5412,7 @@ function printAnalytics() {
           '<td><span style="display:inline-block;padding:4px 9px;border-radius:14px;background:' + status.color + ';color:' + status.text + ';font-size:0.85em;font-weight:600;">' + status.label + '</span></td>' +
           '<td><button class="btn btn-primary btn-sm" onclick="openFinanceAccount(\'' + escapeFeeText(account.id) + '\')">View</button></td>' +
         '</tr>';
-      }).join('') || '<tr><td colspan="8" style="text-align:center;color:#999;padding:20px;">No student fee accounts match your search.</td></tr>';
+      }).join('') || '<tr><td colspan="8" style="text-align:center;color:#999;padding:20px;">' + (eligibleAccounts.length === 0 && currentUser?.role === 'finance' ? 'No finance records are available yet. Ask an administrator to sync student accounts.' : 'No student fee accounts match your search.') + '</td></tr>';
     };
 
     window.openFinanceAccount = function(studentId) {
@@ -5564,18 +5564,25 @@ function printAnalytics() {
     }
 
     window.syncFeeAccountsFromStudents = async function() {
-      if (!['admin', 'principal'].includes(currentUser?.role || '')) {
-        showToast('Only an administrator or school leader can sync student accounts', 'error'); return;
+      if (currentUser?.role !== 'admin') {
+        showToast('Only an administrator can sync student accounts', 'error'); return;
       }
-      if (!studentsCache.length) { showToast('Student records have not loaded yet', 'warning'); return; }
       try {
+        showToast('Loading student records…');
+        const studentSnapshot = await getDocs(collection(db, 'students'));
+        studentsCache = studentSnapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+        if (!studentsCache.length) {
+          showToast('No student records were found to sync. Confirm the students are visible in Student Records.', 'warning');
+          return;
+        }
         const existing = await getDocs(collection(db, 'feeAccounts'));
         const existingById = new Map(existing.docs.map(item => [item.id, item.data()]));
         const known = new Set(existingById.keys());
         let created = 0;
         let schedulesApplied = 0;
+        let excluded = 0;
         for (const student of studentsCache) {
-          if (isFinanceExcludedClass(student.class)) continue;
+          if (isFinanceExcludedClass(student.class)) { excluded++; continue; }
           const currentData = existingById.get(student.id) || {};
           const fields = {
             studentId: student.id,
@@ -5593,7 +5600,10 @@ function printAnalytics() {
           await setDoc(doc(db, 'feeAccounts', student.id), fields, { merge: true });
           schedulesApplied++;
         }
-        showToast('Fee accounts synced; scheduled charges applied for ' + schedulesApplied + ' eligible students.' + (created ? ' ' + created + ' accounts created.' : ''));
+        const refreshed = await getDocs(collection(db, 'feeAccounts'));
+        feeAccountsCache = refreshed.docs.map(item => ({ id: item.id, ...item.data() }));
+        showToast('Finance sync complete: ' + schedulesApplied + ' eligible student accounts ready' + (created ? ', ' + created + ' newly created' : '') + (excluded ? ', ' + excluded + ' Form 3 records excluded' : '') + '.');
+        if (activeTab === 'fees') renderFees();
       } catch (error) { showToast('Could not sync fee accounts: ' + error.message, 'error'); }
     };
 
