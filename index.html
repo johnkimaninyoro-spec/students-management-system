@@ -219,6 +219,8 @@
     .director-summary-card .director-detail { display: block; margin-top: 7px; font-size: 12px; opacity: .86; }
     .director-dashboard-shell { background: transparent; box-shadow: none; border-radius: 0; padding: 0; margin-bottom: 0; }
     .director-dashboard-shell .card-header { display: none; }
+    .director-no-sidebar .sidebar, .director-no-sidebar .menu-toggle { display: none !important; }
+    .director-no-sidebar .content-area { width: 100%; max-width: 100%; padding: 28px 32px; }
     @media (max-width: 480px) { .director-summary-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; } .director-summary-card { min-height: 132px; padding: 14px; } .director-summary-card .director-value { font-size: 20px; } }
     .stat-card { background: var(--white); border-radius: 6px; padding: 8px 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); text-align: center; border-top: 3px solid var(--primary-light); cursor: pointer; transition: all 0.3s ease; position: relative; overflow: hidden; }
     .stat-card:hover { transform: translateY(-3px); box-shadow: 0 4px 15px rgba(0,0,0,0.15); }
@@ -5757,6 +5759,7 @@ function printAnalytics() {
       if (!currentUser) return;
       const role = currentUser?.role || '';
       const isAdmin = role === 'admin';
+      document.getElementById('appContainer').classList.toggle('director-no-sidebar', role === 'director');
       document.getElementById('archiveClearRecordsBtn').style.display = isAdmin ? 'inline-flex' : 'none';
       if (CLINIC_PORTAL_ROLES.includes(role)) {
         document.querySelectorAll('#sidebar .nav-item').forEach(item => { item.style.display = item.dataset.tab === 'clinic' ? 'flex' : 'none'; });
