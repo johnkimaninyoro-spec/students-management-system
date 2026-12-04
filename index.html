@@ -354,6 +354,7 @@
       <button class="login-btn" id="loginBtn" onclick="handleLogin()">Sign In</button>
       <div class="login-error" id="loginError"></div>
       <div class="register-link">Finance officer? <a href="finance-login.html">Sign in on the finance page</a></div>
+      <div class="register-link">Clinical Officer? <a href="clinic-login.html">Sign in on the clinic page</a></div>
       <div class="register-link">Director? <a href="director-login.html">Sign in on the director page</a></div>
       <div class="register-link">
         Don't have an account? <a href="#" onclick="event.preventDefault(); showSignupModal();">Request Access</a>
@@ -1205,6 +1206,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
     const REFERRAL_OPTIONS = ['None', 'Dentist', 'Eye Specialist', 'Orthopedic', 'Dermatologist', 'ENT Specialist', 'Psychologist', 'Nutritionist', 'Other'];
     const CONDITIONS = ['New Illness', 'Pre-existing Condition', 'Injury', 'Chronic Condition'];
     const ROLES = ['admin', 'principal', 'teacher', 'nurse', 'doctor', 'secretary', 'director', 'hrio', 'nutritionist', 'labtech', 'radiographer', 'maintenance', 'finance'];
+    const CLINIC_PORTAL_ROLES = ['doctor', 'nurse', 'clinician', 'hrio', 'radiographer', 'labtech'];
     const DORMS = ['Boys Dorm (Upstairs)', 'Boys Dorm (Downstairs)', 'Girls Dorm (Upstairs)', 'Girls Dorm (Downstairs)'];
 
     // HELPER FUNCTIONS
@@ -1389,6 +1391,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
     const db = getFirestore(app);
     const financePortalEntry = new URLSearchParams(window.location.search).get('portal') === 'finance';
     const directorPortalEntry = new URLSearchParams(window.location.search).get('portal') === 'director';
+    const clinicPortalEntry = new URLSearchParams(window.location.search).get('portal') === 'clinic';
 
 // ============================================================
 // Student photos are resized and stored in Firestore, so Firebase Storage is not required.
@@ -5500,10 +5503,16 @@ function printAnalytics() {
         await signOut(auth);
         return false;
       }
-      if (portal === 'staff' && ['finance', 'director'].includes(userData.role)) {
-        const portalName = userData.role === 'finance' ? 'finance' : 'director';
-        const portalFile = userData.role === 'finance' ? 'finance-login.html' : 'director-login.html';
-        errorEl.innerHTML = `${portalName === 'finance' ? 'Finance officers' : 'Directors'} must use the <a href="${portalFile}" style="color:var(--primary-light);font-weight:600;">${portalName === 'finance' ? 'Finance Officer' : 'Director'} Login</a>.`;
+      if (portal === 'clinic' && !CLINIC_PORTAL_ROLES.includes(userData.role)) {
+        errorEl.textContent = 'This page is for approved clinical officer accounts.';
+        await signOut(auth);
+        return false;
+      }
+      if (portal === 'staff' && (['finance', 'director'].includes(userData.role) || CLINIC_PORTAL_ROLES.includes(userData.role))) {
+        const portalName = userData.role === 'finance' ? 'finance' : userData.role === 'director' ? 'director' : 'clinic';
+        const portalFile = userData.role === 'finance' ? 'finance-login.html' : userData.role === 'director' ? 'director-login.html' : 'clinic-login.html';
+        const portalLabel = userData.role === 'finance' ? 'Finance Officer' : userData.role === 'director' ? 'Director' : 'Clinical Officer';
+        errorEl.innerHTML = `${portalLabel}s must use the <a href="${portalFile}" style="color:var(--primary-light);font-weight:600;">${portalLabel} Login</a>.`;
         await signOut(auth);
         return false;
       }
@@ -5522,7 +5531,7 @@ function printAnalytics() {
       document.getElementById('currentRoleBadge').textContent = (currentUser.role || '').toUpperCase();
       setupPermissions();
       startListeners();
-      showTab(currentUser.role === 'finance' ? 'fees' : 'dashboard');
+      showTab(currentUser.role === 'finance' ? 'fees' : CLINIC_PORTAL_ROLES.includes(currentUser.role) ? 'clinic' : 'dashboard');
       showToast(`Welcome, ${currentUser.fullName || currentUser.email}!`);
       return true;
     }
@@ -5590,6 +5599,22 @@ function printAnalytics() {
       });
     }
 
+    if (clinicPortalEntry) {
+      onAuthStateChanged(auth, async (firebaseUser) => {
+        if (!firebaseUser || sessionStorage.getItem('clinicPortalSession') !== '1') {
+          sessionStorage.removeItem('clinicPortalSession');
+          window.location.replace('clinic-login.html');
+          return;
+        }
+        try {
+          const ok = await completeAuthenticatedLogin(firebaseUser, 'clinic', false);
+          if (!ok) sessionStorage.removeItem('clinicPortalSession');
+        } catch (error) {
+          document.getElementById('loginError').textContent = error.message || 'Could not open the clinic portal.';
+        }
+      });
+    }
+
     window.testLogin = function() { showToast('Demo login is disabled. Please use your approved account.', 'error'); };
 
     window.handleLogout = async function() {
@@ -5616,10 +5641,11 @@ function printAnalytics() {
         }
         currentUser = null;
         isTestMode = false;
-        if (financePortalEntry || directorPortalEntry) {
+        if (financePortalEntry || directorPortalEntry || clinicPortalEntry) {
           sessionStorage.removeItem('financePortalSession');
           sessionStorage.removeItem('directorPortalSession');
-          window.location.replace(directorPortalEntry ? 'director-login.html' : 'finance-login.html');
+          sessionStorage.removeItem('clinicPortalSession');
+          window.location.replace(directorPortalEntry ? 'director-login.html' : clinicPortalEntry ? 'clinic-login.html' : 'finance-login.html');
           return;
         }
         document.getElementById('loginPage').style.display = 'flex';
@@ -5722,6 +5748,11 @@ function printAnalytics() {
       const role = currentUser?.role || '';
       const isAdmin = role === 'admin';
       document.getElementById('archiveClearRecordsBtn').style.display = isAdmin ? 'inline-flex' : 'none';
+      if (CLINIC_PORTAL_ROLES.includes(role)) {
+        document.querySelectorAll('#sidebar .nav-item').forEach(item => { item.style.display = item.dataset.tab === 'clinic' ? 'flex' : 'none'; });
+        document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { section.style.display = section.textContent.includes('Health') ? '' : 'none'; });
+        return;
+      }
       document.querySelectorAll('#sidebar .nav-item:not(#usersNav):not(#auditNav):not(#registrationsNav):not(#feesNav)').forEach(item => { item.style.display = 'flex'; });
       document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { if (section.id !== 'adminSection' && section.id !== 'financeSection') section.style.display = ''; });
 
@@ -5817,6 +5848,18 @@ function printAnalytics() {
         return;
       }
 
+      if (CLINIC_PORTAL_ROLES.includes(currentUser?.role || '')) {
+        unsubscribers.push(onSnapshot(collection(db, 'students'), (snap) => {
+          studentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          refreshCurrentView();
+        }));
+        unsubscribers.push(onSnapshot(collection(db, 'clinic'), (snap) => {
+          clinicCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          refreshCurrentView();
+        }));
+        return;
+      }
+
       unsubscribers.push(onSnapshot(collection(db, 'feeAccounts'), (snap) => {
         feeAccountsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         if (activeTab === 'fees') renderFees();
@@ -5908,7 +5951,12 @@ function printAnalytics() {
     window.showTab = function(tabName) {
       const role = currentUser?.role || '';
       const financeOnly = role === 'finance';
+      const clinicOnly = CLINIC_PORTAL_ROLES.includes(role);
       const canAccessFees = ['admin', 'director', 'principal', 'finance'].includes(role);
+      if (clinicOnly && tabName !== 'clinic') {
+        showToast('Clinical Officers can access Clinic Visits only', 'error');
+        tabName = 'clinic';
+      }
       if ((financeOnly && tabName !== 'fees') || (tabName === 'fees' && !canAccessFees)) {
         showToast('You do not have access to that section', 'error');
         if (financeOnly && activeTab !== 'fees') window.showTab('fees');

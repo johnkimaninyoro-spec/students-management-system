@@ -22,6 +22,9 @@ service cloud.firestore {
     function isFinance() {
       return role() == 'finance';
     }
+    function isClinicPortalRole() {
+      return role() in ['doctor', 'nurse', 'clinician', 'hrio', 'radiographer', 'labtech'];
+    }
     function isAdminOrDirector() {
       return approved() && role() in ['admin', 'director'];
     }
@@ -82,6 +85,17 @@ service cloud.firestore {
       allow delete: if role() == 'admin' && approved();
     }
 
+    // Clinical portal users can look up student identity for clinic visits only.
+    match /students/{studentId} {
+      allow read: if approved() && isClinicPortalRole();
+      allow write: if approved() && !isClinicPortalRole() && !isFinance() && role() != 'director';
+    }
+
+    match /clinic/{visitId} {
+      allow read: if approved() && !isFinance();
+      allow write: if approved() && !isFinance() && role() != 'director';
+    }
+
     match /feePayments/{paymentId} {
       allow read: if approved() && (
         role() in ['admin', 'director', 'principal'] ||
@@ -113,17 +127,23 @@ service cloud.firestore {
     // Directors may view all regular school collections but cannot change them.
     match /{collectionName}/{document=**} {
       allow read: if approved() && !isFinance() &&
+        !isClinicPortalRole() &&
         collectionName != 'users' &&
         collectionName != 'pendingRegistrations' &&
         collectionName != 'feeAccounts' &&
         collectionName != 'feePayments' &&
-        collectionName != 'auditLog';
+        collectionName != 'auditLog' &&
+        collectionName != 'students' &&
+        collectionName != 'clinic';
       allow write: if approved() && !isFinance() && role() != 'director' &&
+        !isClinicPortalRole() &&
         collectionName != 'users' &&
         collectionName != 'pendingRegistrations' &&
         collectionName != 'feeAccounts' &&
         collectionName != 'feePayments' &&
-        collectionName != 'auditLog';
+        collectionName != 'auditLog' &&
+        collectionName != 'students' &&
+        collectionName != 'clinic';
     }
   }
 }
