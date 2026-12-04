@@ -736,7 +736,7 @@
 </div>
             <div class="table-container">
               <table id="clinicTable">
-                <thead><tr><th>Date</th><th>Student</th><th>Doctor/Nurse</th><th>Condition</th><th>Complaint</th><th>Diagnosis</th><th>Medication</th><th>Follow-Up</th><th>Follow-Up Date</th><th>Referred To</th><th>Parent Contacted</th><th>Time Back</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Date</th><th>Student</th><th>Care giver name</th><th>Condition</th><th>Complaint</th><th>Diagnosis</th><th>Medication</th><th>Follow-Up</th><th>Follow-Up Date</th><th>Referred To</th><th>Parent Contacted</th><th>Time Back</th><th>Actions</th></tr></thead>
                 <tbody id="clinicTableBody"></tbody></table>
             </div>
           </div>
@@ -2607,7 +2607,7 @@ document.addEventListener('click', function(e) {
       </div>
 
       <div class="form-group"><label>Date *</label><input type="date" id="c_date" value="${visit?.date || today}"></div>
-      <div class="form-group"><label>Doctor/Nurse *</label><input type="text" id="c_doctor" value="${visit?.doctor || ''}" placeholder="Full name"></div>
+      <div class="form-group"><label>Care giver name *</label><input type="text" id="c_doctor" value="${visit?.doctor || ''}" placeholder="Enter care giver's full name"></div>
       <div class="form-group"><label>Condition Type *</label><select id="c_condition"><option value="">Select...</option>${CONDITIONS.map(c => `<option value="${c}" ${visit?.condition === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
     </div>
     <div class="form-group"><label>Complaint *</label><textarea id="c_complaint" rows="2">${visit?.complaint || ''}</textarea></div>
@@ -6959,9 +6959,9 @@ function buildClinicReportHTML(data, forPrint) {
 
     ${Object.keys(data.doctorStats).length > 0 ? `
     <div class="report-section">
-      <h3>👨‍⚕️ Visits by Doctor/Nurse</h3>
+      <h3>👨‍⚕️ Visits by Care giver</h3>
       <table>
-        <thead><tr><th>Doctor/Nurse</th><th>Number of Visits</th></tr></thead>
+        <thead><tr><th>Care giver name</th><th>Number of Visits</th></tr></thead>
         <tbody>
           ${Object.entries(data.doctorStats)
             .sort((a, b) => b[1] - a[1])
@@ -7189,7 +7189,7 @@ window.shareMonthlyClinicEmail = function() {
   }
   
   if (Object.keys(data.doctorStats).length > 0) {
-    body += `\nVISITS BY DOCTOR/NURSE\n`;
+    body += `\nVISITS BY CARE GIVER\n`;
     body += `───────────────────────────────────\n`;
     Object.entries(data.doctorStats)
       .sort((a, b) => b[1] - a[1])
