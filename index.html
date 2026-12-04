@@ -425,6 +425,26 @@
     .attendance-register-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
     .attendance-register-count { color: #52677a; font-size: .9em; }
     .attendance-register-footer .btn-secondary { color: #30465a; background: #e8eef3; }
+    .director-attendance-toolbar { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin: 4px 0 18px; flex-wrap:wrap; }
+    .director-attendance-toolbar h3 { margin:0 0 4px; color:#173b5c; }
+    .director-attendance-toolbar p { margin:0; color:#66788a; }
+    .director-attendance-date { min-width:190px; margin:0; }
+    .director-attendance-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; }
+    .director-attendance-card { width:100%; padding:17px; border:1px solid #e1eaf0; border-radius:16px; background:#fff; text-align:left; cursor:pointer; box-shadow:0 5px 16px rgba(29,55,78,.07); transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease; }
+    .director-attendance-card:hover { transform:translateY(-2px); box-shadow:0 9px 22px rgba(29,55,78,.12); }
+    .director-attendance-card.selected { border-color:#1976a8; box-shadow:0 0 0 3px rgba(25,118,168,.13); }
+    .director-attendance-card-title { display:block; color:#173b5c; font-size:16px; font-weight:750; margin-bottom:13px; }
+    .director-attendance-counts { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .director-attendance-count { padding:10px; border-radius:11px; background:#f0faf5; }
+    .director-attendance-count.absent { background:#fff3f3; }
+    .director-attendance-count strong { display:block; font-size:22px; line-height:1.15; color:#147548; }
+    .director-attendance-count.absent strong { color:#c2414b; }
+    .director-attendance-count span { display:block; margin-top:3px; color:#607184; font-size:12px; }
+    .director-attendance-meta { display:flex; justify-content:space-between; gap:8px; margin-top:12px; color:#6a7b8d; font-size:12px; }
+    .director-attendance-detail { margin-top:22px; }
+    .director-attendance-detail h3 { color:#173b5c; margin:0 0 5px; }
+    .director-attendance-detail p { color:#66788a; margin:0 0 14px; }
+    @media (max-width:480px) { .director-attendance-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; } .director-attendance-card { padding:12px; } .director-attendance-count { padding:8px; } .director-attendance-count strong { font-size:19px; } }
     #dashboardMainStatsCard .card-header { margin-bottom: 18px; }
     #dashboardMainStatsCard .card-header h2 { font-size: 1.35em; }
     .director-summary-card { border-radius: 18px; box-shadow: 0 8px 20px rgba(21,45,70,.12); }
@@ -744,11 +764,19 @@
                 <button class="btn btn-primary" id="addAttendanceBtn" onclick="showAddAttendanceModal()">+ Take Class Register</button>
               </div>
             </div>
-            <div class="form-row" style="margin-bottom:16px;">
+            <div class="form-row" id="attendanceFilters" style="margin-bottom:16px;">
               <div class="form-group"><label>Date</label><input type="date" id="attendanceDateFilter" onchange="renderAttendance()"></div>
               <div class="form-group"><label>Class</label><select id="attendanceClassFilter" onchange="renderAttendance()"><option value="">All Classes</option></select></div>
             </div>
-            <div class="table-container">
+            <div id="directorAttendanceView" style="display:none;">
+              <div class="director-attendance-toolbar">
+                <div><h3>Class attendance</h3><p>Choose a class card to view its student register.</p></div>
+                <div class="form-group director-attendance-date"><label for="directorAttendanceDate">Attendance date</label><input type="date" id="directorAttendanceDate" onchange="renderAttendance()"></div>
+              </div>
+              <div id="directorAttendanceCards" class="director-attendance-grid"></div>
+              <div id="directorAttendanceDetail" class="director-attendance-detail"></div>
+            </div>
+            <div class="table-container" id="attendanceTableContainer">
               <table id="attendanceTable">
                 <thead><tr><th>Date</th><th>Student</th><th>Class</th><th>Status</th><th>Reason</th><th>Marked By</th><th>Actions</th></tr></thead>
                 <tbody id="attendanceTableBody"></tbody>
@@ -1261,6 +1289,7 @@
     let feePaymentsCache = [];
     let gradesCache = [];
     let attendanceCache = [];
+    let selectedDirectorAttendanceClass = '';
     let warningsCache = [];
     let suspensionsCache = [];
     let expulsionsCache = [];
@@ -3353,6 +3382,23 @@ window.filterClinicStudentDropdown = function(searchTerm) {
     // RENDER FUNCTIONS (These complete the missing tabs)
     // ============================================================
         function renderAttendance() {
+      const directorView = document.getElementById('directorAttendanceView');
+      const attendanceFilters = document.getElementById('attendanceFilters');
+      const attendanceTable = document.getElementById('attendanceTableContainer');
+      const takeRegisterButton = document.getElementById('addAttendanceBtn');
+      const isDirector = currentUser?.role === 'director';
+      if (directorView) directorView.style.display = isDirector ? 'block' : 'none';
+      if (attendanceFilters) attendanceFilters.style.display = isDirector ? 'none' : '';
+      if (attendanceTable) attendanceTable.style.display = isDirector ? 'none' : '';
+      if (takeRegisterButton) takeRegisterButton.style.display = isDirector ? 'none' : '';
+
+      if (isDirector) {
+        const dateInput = document.getElementById('directorAttendanceDate');
+        if (!dateInput.value) dateInput.value = localAttendanceDate();
+        renderDirectorAttendance(dateInput.value);
+        return;
+      }
+
       // POPULATE CLASS DROPDOWN - ADD THIS
       const classSelect = document.getElementById('attendanceClassFilter');
       if (classSelect.options.length <= 1) {
@@ -3402,6 +3448,59 @@ window.filterClinicStudentDropdown = function(searchTerm) {
         `;
       }).join('') || '<tr><td colspan="7" style="text-align:center;color:#999;padding:20px;">No attendance records</td></tr>';
     }
+
+    function renderDirectorAttendance(date) {
+      const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+      const cards = document.getElementById('directorAttendanceCards');
+      const detail = document.getElementById('directorAttendanceDetail');
+      if (!cards || !detail) return;
+      const classNames = [...new Set(studentsCache.map(student => student.class).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+      const recordsByStudent = new Map();
+      attendanceCache.filter(record => record.date === date).forEach(record => recordsByStudent.set(record.studentId, record));
+      const summaries = classNames.map(className => {
+        const roster = studentsCache.filter(student => student.class === className);
+        const present = roster.filter(student => recordsByStudent.get(student.id)?.status === 'Present').length;
+        const absent = roster.filter(student => recordsByStudent.get(student.id)?.status === 'Absent').length;
+        return { className, roster, present, absent, unmarked: roster.length - present - absent };
+      });
+
+      if (!summaries.some(summary => summary.className === selectedDirectorAttendanceClass)) selectedDirectorAttendanceClass = '';
+      cards.innerHTML = summaries.map(summary => `
+        <button type="button" class="director-attendance-card ${selectedDirectorAttendanceClass === summary.className ? 'selected' : ''}" onclick="showDirectorAttendanceClass(decodeURIComponent('${encodeURIComponent(summary.className)}'))" aria-label="View ${esc(summary.className)} attendance: ${summary.present} present, ${summary.absent} absent">
+          <span class="director-attendance-card-title">${esc(summary.className)}</span>
+          <span class="director-attendance-counts">
+            <span class="director-attendance-count"><strong>${summary.present}</strong><span>Present</span></span>
+            <span class="director-attendance-count absent"><strong>${summary.absent}</strong><span>Absent</span></span>
+          </span>
+          <span class="director-attendance-meta"><span>${summary.roster.length} students</span><span>${summary.unmarked ? `${summary.unmarked} not marked` : 'Register complete'}</span></span>
+        </button>`).join('') || '<p style="grid-column:1/-1;text-align:center;color:#728196;padding:24px;">No student classes are available.</p>';
+
+      const selected = summaries.find(summary => summary.className === selectedDirectorAttendanceClass);
+      if (!selected) {
+        detail.innerHTML = '';
+        return;
+      }
+      const rows = selected.roster
+        .slice()
+        .sort((a, b) => `${a.lastName || ''} ${a.firstName || ''}`.localeCompare(`${b.lastName || ''} ${b.firstName || ''}`))
+        .map(student => {
+          const record = recordsByStudent.get(student.id);
+          const status = record?.status || 'Not marked';
+          const badge = status === 'Present' ? 'badge-success' : status === 'Absent' ? 'badge-danger' : 'badge-warning';
+          const fullName = [student.firstName, student.middleName, student.lastName].filter(Boolean).join(' ') || student.name || 'Unnamed student';
+          return `<tr><td>${esc(fullName)}</td><td>${esc(student.admNo || '—')}</td><td><span class="badge ${badge}">${esc(status)}</span></td></tr>`;
+        }).join('');
+      detail.innerHTML = `
+        <h3>${esc(selected.className)} — Student register</h3>
+        <p>${formatDate(date)} · ${selected.present} present · ${selected.absent} absent${selected.unmarked ? ` · ${selected.unmarked} not marked` : ''}</p>
+        <div class="table-container"><table><thead><tr><th>Student</th><th>Admission No.</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    }
+
+    window.showDirectorAttendanceClass = function(className) {
+      selectedDirectorAttendanceClass = className;
+      renderAttendance();
+    };
 
    // ============================================================
 // CLASS PERFORMANCE FUNCTIONS
