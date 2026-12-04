@@ -1452,6 +1452,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
               ${student.isPrefect === 'Yes' ? `<span class="badge badge-gold">⭐ ${student.prefectRole || 'Prefect'}</span>` : ''}
               ${student.sponsorshipType && student.sponsorshipType !== 'Self Sponsored' ? `<span class="badge badge-info">💰 ${student.sponsorshipType}</span>` : ''}
               <button class="btn btn-print btn-sm" onclick="printStudentProfile('${studentId}')">🖨️ Print Report</button>
+              ${['admin','director'].includes(currentUser?.role || '') ? `<button class="btn btn-primary btn-sm" onclick="showStudentResultsOptions('${studentId}')">📄 Results Sheet</button>` : ''}
             </div>
           </div>
 
@@ -1697,6 +1698,94 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
           });
         }
       }, 300);
+    };
+
+    // Compact, term-based, one-page academic results sheet.
+    window.showStudentResultsOptions = function(studentId) {
+      if (!['admin', 'director'].includes(currentUser?.role || '')) {
+        showToast('Only the admin or director can generate a complete results sheet', 'error');
+        return;
+      }
+      const year = String(CURRENT_YEAR || new Date().getFullYear());
+      openModal('Generate Results Sheet', `
+        <div class="form-grid">
+          <div class="form-group"><label>Academic year</label><select id="resultsYear">${ACADEMIC_YEARS.map(y => `<option value="${y}" ${String(y) === year ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
+          <div class="form-group"><label>Term</label><select id="resultsTerm"><option>Term 1</option><option>Term 2</option><option>Term 3</option></select></div>
+          <div class="form-group" style="grid-column:1/-1"><label>Principal's comment</label><textarea id="resultsPrincipalComment" rows="3" maxlength="280" placeholder="Enter the principal's comment for this report"></textarea></div>
+        </div>
+        <button class="btn btn-primary" style="width:100%;margin-top:12px" onclick="generateStudentResultsSheet('${studentId}')">Preview and print one-page sheet</button>`);
+    };
+
+    window.generateStudentResultsSheet = function(studentId) {
+      if (!['admin', 'director'].includes(currentUser?.role || '')) { showToast('Not allowed to generate this report', 'error'); return; }
+      const student = studentsCache.find(s => s.id === studentId);
+      if (!student) { showToast('Student not found', 'error'); return; }
+      const isCBCStudent = /^Grade\s*(?:7|8|9|10|11)\b/i.test(String(student.class || ''));
+      const year = document.getElementById('resultsYear')?.value || String(CURRENT_YEAR);
+      const term = document.getElementById('resultsTerm')?.value || 'Term 1';
+      const principalComment = document.getElementById('resultsPrincipalComment')?.value.trim() || 'Keep working hard and aim for continued improvement.';
+      const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+      const scoreOf = g => ['test1','test2','test3','exam'].reduce((sum, key) => sum + (Number(g[key]) || 0), 0);
+      const records = gradesCache.filter(g => g.studentId === studentId && g.term === term && String(g.academicYear || '') === String(year) && hasActualScores(g));
+      const subjectRows = [...new Set(records.map(g => g.subject).filter(Boolean))].sort().map(subject => {
+        const set = records.filter(g => g.subject === subject).sort((a,b) => ({'End Term':3,'Midterm':2,'Opener':1}[b.examType] || 0) - ({'End Term':3,'Midterm':2,'Opener':1}[a.examType] || 0));
+        const grade = set[0];
+        const score = Math.round(scoreOf(grade));
+        const staff = teachersCache.find(t => {
+          const subjects = Array.isArray(t.subjects) ? t.subjects : String(t.subjects || '').split(',').map(v => v.trim());
+          const classes = Array.isArray(t.classes) ? t.classes : String(t.classes || '').split(',').map(v => v.trim());
+          return t.status !== 'Inactive' && subjects.some(v => v.toLowerCase() === String(subject).toLowerCase()) && (!classes.length || classes.includes(student.class));
+        });
+        const teacherName = grade.teacherName || staff?.name || '';
+        const initials = grade.teacherInitials || staff?.initials || teacherName.split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0,3).toUpperCase() || '—';
+        const comment = set.find(g => g.teacherComment)?.teacherComment || '';
+        const cbcLevel = grade.cbcLevel || set.find(g => g.cbcLevel)?.cbcLevel || '';
+        return {subject, score, grade: isCBCStudent ? (cbcLevel || '—') : (getKenyanGrade(score)?.grade || '—'), initials, comment};
+      });
+      const average = subjectRows.length ? subjectRows.reduce((sum,row) => sum + row.score,0) / subjectRows.length : null;
+      const classmates = studentsCache.filter(s => s.class === student.class);
+      const classAverages = classmates.map(s => {
+        const grades = gradesCache.filter(g => g.studentId === s.id && g.term === term && String(g.academicYear || '') === String(year) && hasActualScores(g));
+        const bySubject = [...new Set(grades.map(g => g.subject))].map(subject => {
+          const same = grades.filter(g => g.subject === subject).sort((a,b) => ({'End Term':3,'Midterm':2,'Opener':1}[b.examType] || 0) - ({'End Term':3,'Midterm':2,'Opener':1}[a.examType] || 0));
+          return same.length ? scoreOf(same[0]) : 0;
+        });
+        return {id:s.id, avg:bySubject.length ? bySubject.reduce((a,b)=>a+b,0)/bySubject.length : null};
+      }).filter(row => row.avg !== null).sort((a,b) => b.avg-a.avg);
+      const classAverage = classAverages.length ? classAverages.reduce((sum,row)=>sum+row.avg,0)/classAverages.length : null;
+      const position = classAverages.findIndex(row => row.id === studentId);
+      const fee = feeAccountsCache.find(a => a.studentId === studentId || a.id === studentId);
+      const fees = fee ? feeTotals(fee) : null;
+      const discipline = [
+        ...warningsCache.filter(r=>r.studentId===studentId).map(r=>({date:r.date,label:'Warning',detail:r.reason})),
+        ...suspensionsCache.filter(r=>r.studentId===studentId).map(r=>({date:r.date,label:'Suspension',detail:r.reason})),
+        ...expulsionsCache.filter(r=>r.studentId===studentId).map(r=>({date:r.date,label:'Expulsion',detail:r.reason}))
+      ].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).slice(0,3);
+      const clinic = clinicCache.filter(r=>r.studentId===studentId).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).slice(0,3);
+      const dateText = value => { try { return value ? formatDate(value) : '—'; } catch (_) { return '—'; } };
+      const logo = 'https://raw.githubusercontent.com/johnkimaninyoro-spec/students-management-system/main/MCHSLogo.png';
+      const gradeRows = subjectRows.length ? subjectRows.map(row=>`<tr><td>${esc(row.subject)}</td><td>${row.score}</td><td>${esc(row.grade)}</td><td>${esc(row.initials)}</td><td>${esc(row.comment || '—')}</td></tr>`).join('') : '<tr><td colspan="5" class="empty">No grades recorded for this term.</td></tr>';
+      const disciplineHtml = discipline.length ? discipline.map(r=>`<li><b>${esc(r.label)}</b> · ${esc(dateText(r.date))}: ${esc(r.detail || 'Record on file')}</li>`).join('') : '<li>No disciplinary records</li>';
+      const clinicHtml = clinic.length ? clinic.map(r=>`<li><b>${esc(dateText(r.date))}</b> · ${esc(r.condition || r.complaint || 'Visit')} — ${esc(r.diagnosis || r.medication || 'See clinic record')}</li>`).join('') : '<li>No clinic records</li>';
+      const fullName = student.fullName || [student.firstName,student.middleName,student.lastName].filter(Boolean).join(' ');
+      const popup = window.open('', '_blank', 'width=900,height=900');
+      if (!popup) { showToast('Allow pop-ups to print the results sheet', 'error'); return; }
+      popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(fullName)} Results</title><style>
+        @page{size:A4 portrait;margin:7mm}*{box-sizing:border-box}body{font:8.5pt Arial,sans-serif;color:#1f2937;margin:0;position:relative;background:transparent}body:before{content:"";position:fixed;inset:0;background:url('${logo}') center/100mm auto no-repeat;opacity:.075;z-index:0;pointer-events:none}body>*{position:relative;z-index:1}.head{display:flex;align-items:center;justify-content:center;gap:12px;text-align:center;border-bottom:2px solid #1a5276;padding:0 0 6px}.head img{width:48px;height:48px;object-fit:contain}.head h1{font-size:17pt;color:#1a5276;margin:0}.head div{font-size:8pt}.title{text-align:center;font-weight:bold;color:#1a5276;font-size:11pt;margin:6px}.identity{display:flex;align-items:center;gap:12px;border:1px solid #b8c8d5;padding:6px;margin:6px 0}.photo{width:62px;height:70px;object-fit:cover;border:1px solid #9aabb8}.details{display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px 10px;flex:1}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:6px 0}.stat{border:1px solid #cbd5df;padding:5px;text-align:center;background:rgba(255,255,255,.76)}.stat b{display:block;font-size:12pt;color:#1a5276}.section{border:1px solid #cbd5df;margin:6px 0;background:rgba(255,255,255,.72);break-inside:avoid}.section h2{font-size:9pt;background:#1a5276;color:white;padding:4px 6px;margin:0}.section-body{padding:5px 7px}table{width:100%;border-collapse:collapse;font-size:7.5pt;table-layout:fixed}th{background:#e7eef4;text-align:left}th,td{padding:3px 4px;border:1px solid #d6dee5;vertical-align:top;overflow-wrap:anywhere}td:last-child{font-size:7pt}.empty{text-align:center;color:#667}.columns{display:grid;grid-template-columns:1fr 1fr;gap:6px}ul{margin:0;padding-left:15px}li{margin:2px 0}.comment{min-height:38px;max-height:48px;overflow:hidden}.sign{display:flex;justify-content:space-between;margin-top:8px}.small{font-size:7pt;color:#59636e}.no-print{position:fixed;right:10px;top:10px}@media print{.no-print{display:none}body{height:283mm;overflow:hidden}}
+        </style></head><body><button class="no-print" onclick="window.print()">Print</button>
+        <header class="head"><img src="${logo}" alt="School logo"><div><h1>Mara Christian High School</h1><div>Educating For Eternity · ACADEMIC RESULTS</div></div></header>
+        <div class="title">${esc(term)} · ${esc(year)} · STUDENT RESULTS</div>
+        <div class="identity">${student.photoUrl ? `<img class="photo" src="${esc(student.photoUrl)}" alt="Student photo">` : `<div class="photo" style="display:grid;place-items:center;font-size:24pt;color:#1a5276">${esc((fullName||'S')[0])}</div>`}<div class="details"><div><b>Student:</b> ${esc(fullName)}</div><div><b>Admission No:</b> ${esc(student.admNo || '—')}</div><div><b>Class:</b> ${esc(student.class || '—')}</div><div><b>Gender:</b> ${esc(student.gender || '—')}</div><div><b>Boarding:</b> ${esc(student.boardingStatus || student.category || student.dorm || '—')}</div><div><b>Report date:</b> ${esc(new Date().toLocaleDateString('en-GB'))}</div></div></div>
+        <div class="stats"><div class="stat"><b>${average === null ? '—' : average.toFixed(1)+'%'}</b>Student average</div><div class="stat"><b>${classAverage === null ? '—' : classAverage.toFixed(1)+'%'}</b>Class average</div><div class="stat"><b>${position < 0 ? '—' : `${position+1} / ${classAverages.length}`}</b>Class position</div><div class="stat"><b>${subjectRows.length}</b>Subjects graded</div></div>
+        <section class="section"><h2>Academic Performance & Teacher Comments · ${isCBCStudent ? 'CBC achievement levels' : '8-4-4 letter grades'}</h2><table><thead><tr><th>Subject</th><th>Score</th><th>${isCBCStudent ? 'CBC Level' : '8-4-4 Grade'}</th><th>Teacher initials</th><th>Teacher comment</th></tr></thead><tbody>${gradeRows}</tbody></table></section>
+        <div class="columns"><section class="section"><h2>School Fees</h2><div class="section-body">Charged: <b>${fees ? formatKES(fees.charged) : 'Not set'}</b> &nbsp; Paid: <b>${fees ? formatKES(fees.paid) : '—'}</b><br>Balance: <b>${fees ? formatKES(fees.balance) : '—'}</b></div></section><section class="section"><h2>Disciplinary Records</h2><div class="section-body"><ul>${disciplineHtml}</ul></div></section></div>
+        <section class="section"><h2>Clinic Records · latest ${clinic.length} of ${clinicCache.filter(r=>r.studentId===studentId).length}</h2><div class="section-body"><ul>${clinicHtml}</ul></div></section>
+        <section class="section"><h2>Principal's Comment</h2><div class="section-body comment">${esc(principalComment)}</div></section>
+        <div class="sign"><span>Principal: __________________________</span><span>Parent/Guardian: __________________________</span></div><div class="small" style="text-align:center;margin-top:5px">Confidential school report · Mara Christian High School</div></body></html>`);
+      popup.document.close();
+      closeModal();
+      popup.focus();
+      setTimeout(()=>popup.print(),600);
     };
 
         window.printStudentProfile = function(studentId) {
@@ -2137,6 +2226,9 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
     window.showAddGradeModal = function(editId) {
       if (!canAdd('grades')) { showToast('You do not have permission to add grades', 'error'); return; }
       const grade = editId ? gradesCache.find(g => g.id === editId) : null;
+      const selectedGradeStudent = grade ? studentsCache.find(s => s.id === grade.studentId) : null;
+      const isGradeStudentCBC = !selectedGradeStudent || /^Grade\s*(?:7|8|9|10|11)\b/i.test(String(selectedGradeStudent.class || ''));
+      const gradeTeacherComment = String(grade?.teacherComment || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
       
       // Get the student name if editing
       let studentName = '';
@@ -2202,6 +2294,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
               ${EXAM_TYPES.map(t => `<option value="${t}" ${grade?.examType === t ? 'selected' : ''}>${t}</option>`).join('')}
             </select>
           </div>
+          <div class="form-group"><label>CBC achievement level${isGradeStudentCBC ? ' * for Grades 7–11' : ' (not used for Form 4)'}</label><select id="g_cbcLevel" ${isGradeStudentCBC ? '' : 'disabled'}><option value="">${isGradeStudentCBC ? 'Select CBC level' : 'Form 4 uses 8-4-4 letter grades'}</option>${['EE1','EE2','ME1','ME2','AE1','AE2','BE1','BE2'].map(level => `<option value="${level}" ${grade?.cbcLevel === level ? 'selected' : ''}>${level}</option>`).join('')}</select><small>Choose the level from the learner's assessment; it is not inferred from a percentage.</small></div>
           
           <div class="form-group"><label>Test 1 (max 30)</label>
   <input type="number" id="g_test1" value="${grade?.test1 !== undefined && grade?.test1 !== null && grade.test1 !== 0 ? grade.test1 : ''}" min="1" max="30" placeholder="Enter score (1-30)">
@@ -2213,6 +2306,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
   <input type="number" id="g_exam" value="${grade?.exam !== undefined && grade?.exam !== null && grade.exam !== 0 ? grade.exam : ''}" min="1" max="70" placeholder="Enter score (1-70)">
   <small style="color:#999;font-size:0.7em;">Leave empty if not applicable</small>
 </div>
+          <div class="form-group" style="grid-column:1/-1"><label>Teacher comment (optional)</label><textarea id="g_teacherComment" rows="2" maxlength="180" placeholder="Short comment on this student's performance">${gradeTeacherComment}</textarea></div>
         </div>
         
         <div id="g_selectedStudentDisplay" style="padding:8px 12px;background:#f0f8ff;border-radius:6px;margin-top:8px;border-left:3px solid #2e86c1;${grade?.studentId ? '' : 'display:none;'}">
@@ -2258,7 +2352,19 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
     return; 
   }
 
-  const data = { studentId, subject, term, examType, academicYear, test1, test2, test3, exam };
+  const gradeStudent = studentsCache.find(s => s.id === studentId);
+  const isCBCStudent = /^Grade\s*(?:7|8|9|10|11)\b/i.test(String(gradeStudent?.class || ''));
+  const cbcLevel = isCBCStudent ? (document.getElementById('g_cbcLevel')?.value || '') : null;
+  if (isCBCStudent && !cbcLevel) { showToast('Choose the CBC achievement level for this learner', 'error'); return; }
+
+  const teacherComment = document.getElementById('g_teacherComment')?.value.trim() || '';
+  const data = { studentId, subject, term, examType, academicYear, test1, test2, test3, exam, teacherComment, cbcLevel };
+  const teacherProfile = teachersCache.find(t => t.email && t.email.toLowerCase() === String(currentUser?.email || '').toLowerCase());
+  const teacherName = teacherProfile?.name || currentUser?.fullName || '';
+  if (teacherName) {
+    data.teacherName = teacherName;
+    data.teacherInitials = teacherProfile?.initials || teacherName.split(/\s+/).filter(Boolean).map(part => part[0]).join('').slice(0,3).toUpperCase();
+  }
 
   try {
     if (editId) {
@@ -2845,6 +2951,9 @@ window.filterClinicStudentDropdown = function(searchTerm) {
           <div class="form-group"><label>TSC Number</label><input type="text" id="t_tsc" value="${teacher?.tsc || ''}"></div>
           <div class="form-group"><label>Phone</label><input type="text" id="t_phone" value="${teacher?.phone || ''}"></div>
           <div class="form-group"><label>Email</label><input type="email" id="t_email" value="${teacher?.email || ''}"></div>
+          <div class="form-group"><label>Initials for results</label><input type="text" id="t_initials" maxlength="4" value="${teacher?.initials || ''}" placeholder="e.g. JN"></div>
+          <div class="form-group"><label>Subjects taught</label><input type="text" id="t_subjects" value="${Array.isArray(teacher?.subjects) ? teacher.subjects.join(', ') : teacher?.subjects || ''}" placeholder="Mathematics, English"></div>
+          <div class="form-group"><label>Classes taught</label><input type="text" id="t_classes" value="${Array.isArray(teacher?.classes) ? teacher.classes.join(', ') : teacher?.classes || ''}" placeholder="Grade 7, Grade 8"></div>
           <div class="form-group"><label>Status</label><select id="t_status"><option value="Active" ${teacher?.status === 'Active' ? 'selected' : ''}>Active</option><option value="Inactive" ${teacher?.status === 'Inactive' ? 'selected' : ''}>Inactive</option></select></div>
         </div>
         <button class="btn btn-success" onclick="saveTeacher('${editId || ''}')" style="width:100%;margin-top:16px;">${editId ? 'Update' : 'Add'} Teacher</button>
@@ -2864,6 +2973,9 @@ window.filterClinicStudentDropdown = function(searchTerm) {
         tsc: document.getElementById('t_tsc').value.trim(),
         phone: document.getElementById('t_phone').value.trim(),
         email: document.getElementById('t_email').value.trim(),
+        initials: document.getElementById('t_initials').value.trim().toUpperCase() || name.split(/\s+/).filter(Boolean).map(part => part[0]).join('').slice(0,3).toUpperCase(),
+        subjects: document.getElementById('t_subjects').value.split(',').map(value => value.trim()).filter(Boolean),
+        classes: document.getElementById('t_classes').value.split(',').map(value => value.trim()).filter(Boolean),
         status: document.getElementById('t_status').value
       };
       
