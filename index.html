@@ -544,6 +544,7 @@
               </select>
             </div>
             <div class="fee-summary-grid" id="feeSummary"></div>
+            <div id="feeApprovalPanel"></div>
             <h3 style="margin:22px 0 10px;">Totals by class</h3>
             <div class="table-container">
               <table><thead><tr><th>Class</th><th>Students</th><th>Fees charged</th><th>Paid</th><th>Balance</th></tr></thead>
@@ -1119,8 +1120,8 @@
       createUserWithEmailAndPassword
     } from "firebase/auth";
     import {
-      getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, arrayUnion,
-      getDoc, getDocs, onSnapshot, serverTimestamp, query, where, orderBy, runTransaction
+      getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc,
+      getDoc, getDocs, onSnapshot, serverTimestamp, query, where, orderBy
     } from "firebase/firestore";
 
     // GLOBAL STATE
@@ -1129,6 +1130,7 @@
     let activeTab = 'dashboard';
     let studentsCache = [];
     let feeAccountsCache = [];
+    let feePaymentsCache = [];
     let gradesCache = [];
     let attendanceCache = [];
     let warningsCache = [];
@@ -1151,7 +1153,7 @@
     const CLASSES = [
       'Grade 7 East', 'Grade 7 West', 'Grade 8 East', 'Grade 8 West',
       'Grade 9 East', 'Grade 9 West', 'Grade 10 East', 'Grade 10 West',
-      'Form 3 East', 'Form 3 West', 'Form 4 East', 'Form 4 West'
+      'Grade 11 East', 'Grade 11 West', 'Form 3 East', 'Form 3 West', 'Form 4 East', 'Form 4 West'
     ];
 
     const SUBJECTS = [
@@ -4967,15 +4969,31 @@ function printAnalytics() {
     }
 
     function canSetFeeCharges() {
-      return ['admin', 'director', 'principal', 'finance'].includes(currentUser?.role || '');
+      return ['admin', 'director', 'principal'].includes(currentUser?.role || '');
     }
 
     const FEE_TERMS = ['Term 1', 'Term 2', 'Term 3'];
+    const FEE_SCHEDULE = { jss: { day: [17000, 15500, 14500], boarder: [27000, 24000, 20000] }, senior: { day: [19000, 18000, 16000], boarder: [32000, 30000, 23000] } };
+    function feeScheduleFor(account, term) {
+      const match = String(account?.class || '').match(/Grade\s*(\d+)/i);
+      const grade = match ? Number(match[1]) : null;
+      const phase = grade >= 7 && grade <= 9 ? 'jss' : grade === 10 || grade === 11 || /Form 4/i.test(account?.class || '') ? 'senior' : null;
+      const i = FEE_TERMS.indexOf(term);
+      if (!phase || i < 0) return null;
+      const boarding = /boarder/i.test(account?.status || account?.boardingStatus || '') ? 'boarder' : 'day';
+      const full = FEE_SCHEDULE[phase][boarding][i];
+      const opening = i === 2 ? full : Math.round(full * 0.75);
+      return { full, opening, remainder: full - opening };
+    }
+    function approvedPayments(account, term) {
+      const legacy = (Array.isArray(account?.payments) ? account.payments : []).filter(p => !term || term === 'all' || (term === 'unassigned' ? !p.term : p.term === term)).reduce((s,p) => s + (Number(p.amount) || 0), 0);
+      const receipts = feePaymentsCache.filter(p => p.studentId === (account?.studentId || account?.id) && p.status !== 'rejected' && (!term || term === 'all' || (term === 'unassigned' ? !p.term : p.term === term))).reduce((s,p) => s + (Number(p.amount) || 0), 0);
+      return legacy + receipts;
+    }
 
     function feeTotals(account) {
       const charged = Number(account?.feesCharged) || 0;
-      const paid = (Array.isArray(account?.payments) ? account.payments : [])
-        .reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+      const paid = approvedPayments(account, 'all');
       return { charged, paid, balance: charged - paid };
     }
 
@@ -4985,14 +5003,14 @@ function printAnalytics() {
       const charged = term === 'unassigned'
         ? (hasBreakdown ? Number(account.unassignedFeesCharged) || 0 : Number(account.feesCharged) || 0)
         : (hasBreakdown ? Number(account.feesByTerm[term]) || 0 : 0);
-      const payments = Array.isArray(account?.payments) ? account.payments : [];
-      const paid = payments.filter(payment => term === 'unassigned' ? !payment.term : payment.term === term)
-        .reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+      const paid = approvedPayments(account, term);
       return { charged, paid, balance: charged - paid };
     }
 
-    function feePaymentStatus(totals) {
+    function feePaymentStatus(totals, account, term) {
       if (totals.charged <= 0) return { label: 'No fees set', color: '#f1f3f5', text: '#555' };
+      const pending = feePaymentsCache.some(p => p.studentId === (account?.studentId || account?.id) && p.status === 'pending' && (!term || term === 'all' || (term === 'unassigned' ? !p.term : p.term === term)));
+      if (pending) return { label: 'Received · awaiting approval', color: '#fff3cd', text: '#805600' };
       if (totals.balance <= 0) return { label: 'Paid', color: '#d5f5e3', text: '#1a7a3a' };
       if (totals.paid > 0) return { label: 'Part paid', color: '#fdebd0', text: '#a04000' };
       return { label: 'Unpaid', color: '#fadbd8', text: '#922b21' };
@@ -5030,6 +5048,13 @@ function printAnalytics() {
         '<div class="fee-summary-card">' + termLabel + ' fees charged<strong>' + formatKES(totals.charged) + '</strong></div>' +
         '<div class="fee-summary-card">' + termLabel + ' payments received<strong>' + formatKES(totals.paid) + '</strong></div>' +
         '<div class="fee-summary-card">' + termLabel + ' outstanding<strong>' + formatKES(totals.balance) + '</strong></div>';
+      const approvalPanel = document.getElementById('feeApprovalPanel');
+      if (approvalPanel) {
+        const pending = feePaymentsCache.filter(p => p.status === 'pending');
+        approvalPanel.innerHTML = currentUser?.role === 'admin'
+          ? '<section class="profile-section"><h3>Receipts awaiting approval (' + pending.length + ')</h3>' + (pending.length ? '<div class="table-container"><table><thead><tr><th>Student</th><th>Term</th><th>Amount</th><th>Proof</th><th>Received by</th><th>Review</th></tr></thead><tbody>' + pending.map(p => '<tr><td>' + escapeFeeText(p.studentName || p.studentId) + '</td><td>' + escapeFeeText(p.term || '-') + '</td><td>' + formatKES(p.amount) + '</td><td>' + escapeFeeText(p.proofType || '-') + ': ' + escapeFeeText(p.proofDetails || '-') + (p.openingTargetMetAtReceipt === false ? '<br><small>Below opening installment; review due ' + escapeFeeText(p.reviewDueAt ? new Date(p.reviewDueAt).toLocaleDateString() : 'within 3 weeks') + '</small>' : '') + '</td><td>' + escapeFeeText(p.receivedBy || '-') + '</td><td><button class="btn btn-success btn-sm" onclick="reviewFeePayment(\'' + escapeFeeText(p.id) + '\',true)">Approve</button> <button class="btn btn-sm" onclick="reviewFeePayment(\'' + escapeFeeText(p.id) + '\',false)">Reject</button></td></tr>').join('') + '</tbody></table></div>' : '<p>No receipts are awaiting approval.</p>') + '</section>'
+          : '<p style="margin:10px 0;color:#805600;">Receipts count as received in balances while awaiting admin approval. Terms 1 and 2: 75% due on opening day, balance due on return from midterm. Term 3: full fees due on opening day. If the opening target is missed, the receipt requires approval; stated review period is 3 weeks (subject to change).</p>';
+      }
 
       const byClass = new Map();
       feeAccountsCache.forEach(account => {
@@ -5048,7 +5073,7 @@ function printAnalytics() {
 
       body.innerHTML = filtered.map(account => {
         const current = totalsFor(account);
-        const status = feePaymentStatus(current);
+        const status = feePaymentStatus(current, account, term);
         return '<tr>' +
           '<td><strong>' + escapeFeeText(account.admNo || '-') + '</strong></td>' +
           '<td><button class="student-name-link" onclick="openFinanceAccount(\'' + escapeFeeText(account.id) + '\')">' + escapeFeeText(account.studentName || 'Unnamed student') + '</button></td>' +
@@ -5070,11 +5095,13 @@ function printAnalytics() {
       const pageTerm = document.getElementById('feeTermFilter')?.value;
       const defaultTerm = FEE_TERMS.includes(pageTerm) ? pageTerm : 'Term 1';
       const currentTermTotals = feeTermTotals(account, defaultTerm);
-      const payments = (Array.isArray(account.payments) ? account.payments : []).slice().reverse();
-      const history = payments.length ? payments.map(payment =>
+      const payments = (Array.isArray(account.payments) ? account.payments : []).map(p => ({...p, status:'approved'}));
+      const submittedPayments = feePaymentsCache.filter(p => p.studentId === (account.studentId || account.id));
+      const allPayments = payments.concat(submittedPayments).sort((a,b) => String(b.date || b.receivedAt || '').localeCompare(String(a.date || a.receivedAt || '')));
+      const history = allPayments.length ? allPayments.map(payment =>
         '<tr><td>' + escapeFeeText(payment.date ? new Date(payment.date).toLocaleDateString() : '-') + '</td>' +
-        '<td>' + escapeFeeText(payment.term || 'Unassigned') + '</td><td>' + formatKES(payment.amount) + '</td><td>' + escapeFeeText(payment.reference || '-') + '</td>' +
-        '<td>' + escapeFeeText(payment.recordedBy || '-') + '</td></tr>'
+        '<td>' + escapeFeeText(payment.term || 'Unassigned') + '</td><td>' + formatKES(payment.amount) + '</td><td>' + escapeFeeText(payment.proofType || '') + ' ' + escapeFeeText(payment.proofDetails || payment.reference || '-') + '</td>' +
+        '<td>' + escapeFeeText(payment.receivedBy || payment.recordedBy || '-') + ' · ' + (payment.status === 'pending' ? 'Received · awaiting approval' : payment.status === 'rejected' ? 'Rejected' : 'Approved') + '</td></tr>'
       ).join('') : '<tr><td colspan="5" style="text-align:center;color:#999;padding:14px;">No payments recorded.</td></tr>';
       const html =
         '<div class="profile-section"><h4>' + escapeFeeText(account.studentName || 'Student') + '</h4>' +
@@ -5084,19 +5111,31 @@ function printAnalytics() {
         '<div class="item"><strong>Paid:</strong> ' + formatKES(totals.paid) + '</div>' +
         '<div class="item"><strong>Balance:</strong> <strong>' + formatKES(totals.balance) + '</strong></div></div>' +
         '<p><strong>' + defaultTerm + ':</strong> Charged ' + formatKES(currentTermTotals.charged) + ' / Paid ' + formatKES(currentTermTotals.paid) + ' / Balance ' + formatKES(currentTermTotals.balance) + '</p></div>' +
-        '<div class="profile-section"><h4>Set fees for a term (KES)</h4>' +
+        (canSetFeeCharges() ? '<div class="profile-section"><h4>Set fees for a term (KES)</h4>' +
         '<div class="form-row"><div class="form-group"><label>Term</label><select id="feeChargeTerm">' + FEE_TERMS.map(term => '<option value="' + term + '" ' + (term === defaultTerm ? 'selected' : '') + '>' + term + '</option>').join('') + '</select></div>' +
         '<div class="form-group"><label>Fees charged for selected term</label>' +
         '<input type="number" min="0" step="0.01" id="feeChargeAmount" value="' + (account.feesByTerm ? Number(account.feesByTerm[defaultTerm]) || 0 : 0) + '"></div>' +
+        '<button class="btn btn-secondary" style="align-self:end;margin-bottom:16px;" onclick="useFeeSchedule(\'' + escapeFeeText(account.id) + '\')">Use scheduled fee</button>' +
         '<button class="btn btn-primary" style="align-self:end;margin-bottom:16px;" onclick="saveFeeCharges(\'' + escapeFeeText(account.id) + '\')">Save term charges</button></div>' +
-        '<p style="color:#777;font-size:0.85em;">Existing charges without a term remain in Unassigned / older entries.</p></div>' +
-        '<div class="profile-section"><h4>Record a payment (KES)</h4>' +
+        (feeScheduleFor(account, defaultTerm) ? '<p>Schedule: ' + formatKES(feeScheduleFor(account, defaultTerm).full) + ' total; ' + formatKES(feeScheduleFor(account, defaultTerm).opening) + ' due on opening day' + (defaultTerm === 'Term 3' ? '' : '; ' + formatKES(feeScheduleFor(account, defaultTerm).remainder) + ' due on return from midterm') + '.</p>' : '<p>Standard fees cover Grades 7–11 and Form 4. Form 3 requires a manually entered charge.</p>') +
+        '<p style="color:#777;font-size:0.85em;">Existing charges without a term remain in Unassigned / older entries.</p></div>' : '') +
+        (currentUser?.role === 'finance' ? '<div class="profile-section"><h4>Record a payment (KES)</h4>' +
         '<div class="form-row"><div class="form-group"><label>Term</label><select id="feePaymentTerm">' + FEE_TERMS.map(term => '<option value="' + term + '" ' + (term === defaultTerm ? 'selected' : '') + '>' + term + '</option>').join('') + '</select></div>' +
         '<div class="form-group"><label>Amount received</label><input type="number" min="0.01" step="0.01" id="feePaymentAmount" placeholder="e.g. 5000"></div>' +
-        '<div class="form-group"><label>Receipt / reference number</label><input type="text" id="feePaymentReference" placeholder="Optional"></div></div>' +
-        '<button class="btn btn-success" onclick="recordFeePayment(\'' + escapeFeeText(account.id) + '\')">Record payment</button></div>' +
+        '<div class="form-group"><label>Proof type</label><select id="feePaymentProofType"><option>Bank slip</option><option>Cheque</option><option>M-Pesa confirmation</option></select></div>' +
+        '<div class="form-group"><label>Slip / cheque / M-Pesa reference</label><input type="text" id="feePaymentReference" placeholder="Enter proof reference or confirmation details"></div></div>' +
+        '<p>Payments show as received immediately and count in balances while awaiting admin approval. Attach/submit the bank slip, cheque or M-Pesa confirmation to the administrator for verification.</p>' +
+        '<button class="btn btn-success" onclick="recordFeePayment(\'' + escapeFeeText(account.id) + '\')">Record payment</button></div>' : '') +
         '<div class="profile-section"><h4>Payment history</h4><div class="table-container"><table><thead><tr><th>Date</th><th>Term</th><th>Amount</th><th>Receipt / Reference</th><th>Recorded By</th></tr></thead><tbody>' + history + '</tbody></table></div></div>';
       openModal('School Fees: ' + (account.studentName || 'Student'), html);
+    };
+
+    window.useFeeSchedule = function(studentId) {
+      const account = feeAccountsCache.find(item => item.id === studentId);
+      const term = document.getElementById('feeChargeTerm')?.value;
+      const schedule = feeScheduleFor(account, term);
+      if (!schedule) { showToast('No scheduled fee applies to this class', 'warning'); return; }
+      document.getElementById('feeChargeAmount').value = schedule.full;
     };
 
     window.saveFeeCharges = async function(studentId) {
@@ -5128,7 +5167,7 @@ function printAnalytics() {
     };
 
     window.recordFeePayment = async function(studentId) {
-      if (!canManageFees()) { showToast('You do not have permission to record payments', 'error'); return; }
+      if (currentUser?.role !== 'finance') { showToast('Only the finance officer can record a received payment', 'error'); return; }
       const account = feeAccountsCache.find(item => item.id === studentId);
       if (!account) { showToast('Fee account not found', 'error'); return; }
       const amount = Number(document.getElementById('feePaymentAmount')?.value);
@@ -5139,30 +5178,39 @@ function printAnalytics() {
       const payment = {
         amount,
         term,
-        reference,
+        proofType: document.getElementById('feePaymentProofType')?.value || 'Bank slip',
+        proofDetails: reference,
         date: new Date().toISOString(),
-        recordedBy: currentUser?.fullName || currentUser?.email || 'Finance Officer'
+        receivedAt: new Date().toISOString(),
+        receivedBy: currentUser?.fullName || currentUser?.email || 'Finance Officer',
+        studentId: account.studentId || account.id,
+        studentName: account.studentName || '',
+        admNo: account.admNo || '',
+        status: 'pending'
       };
       try {
-        const accountRef = doc(db, 'feeAccounts', studentId);
-        await runTransaction(db, async (transaction) => {
-          const latest = await transaction.get(accountRef);
-          if (!latest.exists()) throw new Error('Fee account not found');
-          const selectedTermTotals = feeTermTotals(latest.data(), term);
-          if (selectedTermTotals.charged <= 0) throw new Error('Set the fees for this term before recording a payment');
-          if (amount > selectedTermTotals.balance) throw new Error("Payment cannot exceed this term's outstanding balance");
-          transaction.update(accountRef, { payments: arrayUnion(payment), updatedAt: serverTimestamp() });
-        });
-        const refreshed = await getDoc(accountRef);
-        if (refreshed.exists()) {
-          feeAccountsCache = feeAccountsCache.map(item => item.id === studentId ? { id: studentId, ...refreshed.data() } : item);
-          const termFilter = document.getElementById('feeTermFilter');
-          if (termFilter) termFilter.value = term;
-          window.renderFees();
-          window.openFinanceAccount(studentId);
-        }
-        showToast('Payment recorded');
+        if (feeTermTotals(account, term).charged <= 0) throw new Error('Set the fees for this term before recording a payment');
+        if (!reference) throw new Error('Enter the proof reference or confirmation details');
+        if (amount > feeTermTotals(account, term).balance) throw new Error("Payment cannot exceed this term's remaining balance");
+        const termSchedule = feeScheduleFor(account, term);
+        const alreadyReceived = feeTermTotals(account, term).paid;
+        const targetMet = termSchedule ? alreadyReceived + amount >= termSchedule.opening : true;
+        const reviewDueAt = !targetMet ? new Date(Date.now() + 21 * 24 * 60 * 60 * 1000).toISOString() : '';
+        await addDoc(collection(db, 'feePayments'), { ...payment, openingTargetMetAtReceipt: targetMet, reviewDueAt, receivedAt: serverTimestamp(), createdAt: serverTimestamp() });
+        const termFilter = document.getElementById('feeTermFilter');
+        if (termFilter) termFilter.value = term;
+        window.renderFees();
+        window.openFinanceAccount(studentId);
+        showToast('Payment received and awaiting admin approval');
       } catch (error) { showToast('Could not record payment: ' + error.message, 'error'); }
+    };
+
+    window.reviewFeePayment = async function(paymentId, approve) {
+      if (currentUser?.role !== 'admin') { showToast('Only the admin can approve or reject fee receipts', 'error'); return; }
+      try {
+        await updateDoc(doc(db, 'feePayments', paymentId), { status: approve ? 'approved' : 'rejected', reviewedBy: currentUser?.fullName || currentUser?.email || 'Administrator', reviewedAt: serverTimestamp() });
+        showToast(approve ? 'Receipt approved' : 'Receipt rejected');
+      } catch (error) { showToast('Could not review receipt: ' + error.message, 'error'); }
     };
 
     async function syncFeeIdentity(studentId, student) {
@@ -5174,6 +5222,7 @@ function printAnalytics() {
         studentName: [student.firstName, student.lastName].filter(Boolean).join(' '),
         admNo: student.admNo || '',
         class: student.class || '',
+        status: student.status || '',
         updatedAt: serverTimestamp()
       };
       if (!existing.exists()) {
@@ -5198,6 +5247,7 @@ function printAnalytics() {
             studentName: [student.firstName, student.lastName].filter(Boolean).join(' '),
             admNo: student.admNo || '',
             class: student.class || '',
+            status: student.status || '',
             updatedAt: serverTimestamp()
           };
           if (!known.has(student.id)) {
@@ -5332,6 +5382,7 @@ function printAnalytics() {
         stopListeners();
         studentsCache = [];
         feeAccountsCache = [];
+        feePaymentsCache = [];
         gradesCache = [];
         attendanceCache = [];
         warningsCache = [];
@@ -5533,6 +5584,12 @@ function printAnalytics() {
     // ============================================================
     function startListeners() {
       if (isTestMode) return;
+      if (currentUser?.role === 'finance' || ['admin','director','principal'].includes(currentUser?.role || '')) {
+        unsubscribers.push(onSnapshot(collection(db, 'feePayments'), (snap) => {
+          feePaymentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (activeTab === 'fees') renderFees();
+        }, (error) => showToast('Could not load fee receipts: ' + error.message, 'error')));
+      }
       if (currentUser?.role === 'finance') {
         unsubscribers.push(onSnapshot(collection(db, 'feeAccounts'), (snap) => {
           feeAccountsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
