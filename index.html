@@ -29,6 +29,9 @@
     }
 .student-name-link { background: none; border: 0; padding: 0; color: var(--primary-light); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .student-name-link:hover, .student-name-link:focus-visible { color: var(--primary-dark); text-decoration: underline; }
+.fee-summary-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin:16px 0; }
+.fee-summary-card { background:#f7f9fb; border:1px solid #e5eaf0; border-radius:8px; padding:14px; }
+.fee-summary-card strong { display:block; font-size:1.2em; color:var(--primary); margin-top:5px; }
 
 /* ===== FILTER BADGE STYLES ===== */
 .filter-clear-btn {
@@ -342,19 +345,14 @@
       </div>
       <div class="form-group">
         <label>📧 Email Address</label>
-        <input type="email" id="loginEmail" placeholder="Enter your email" autocomplete="off" value="test@test.com">
+        <input type="email" id="loginEmail" placeholder="Enter your email" autocomplete="username">
       </div>
       <div class="form-group">
         <label>🔒 Password</label>
-        <input type="password" id="loginPassword" placeholder="Enter your password" autocomplete="new-password" value="test123">
+        <input type="password" id="loginPassword" placeholder="Enter your password" autocomplete="current-password">
       </div>
       <button class="login-btn" id="loginBtn" onclick="handleLogin()">Sign In</button>
-<button class="login-btn" onclick="forceTestLogin()" style="margin-top:10px;background:#27ae60;">🚀 Skip Login (Test Mode)</button>
       <div class="login-error" id="loginError"></div>
-      <div class="test-login-hint">
-        <strong>💡 Test Login:</strong> test@test.com / test123<br>
-        <small>Or use your Firebase credentials</small>
-      </div>
       <div class="register-link">
         Don't have an account? <a href="#" onclick="event.preventDefault(); showSignupModal();">Request Access</a>
       </div>
@@ -399,6 +397,8 @@
         <div class="sidebar-section">👩‍🎓 Students</div>
         <div class="nav-item" onclick="showTab('students')" data-tab="students"><span class="icon">👩‍🎓</span> Student Records</div>
         <div class="nav-item" onclick="showTab('sponsorship')" data-tab="sponsorship"><span class="icon">💰</span> Sponsorship</div>
+        <div class="sidebar-section" id="financeSection" style="display:none;">Finance</div>
+        <div class="nav-item" id="feesNav" style="display:none;" onclick="showTab('fees')" data-tab="fees"><span class="icon">KES</span> School Fees</div>
 
         <div class="sidebar-section">📚 Academics</div>
         <div class="nav-item" onclick="showTab('grades')" data-tab="grades"><span class="icon">📝</span> Grades</div>
@@ -518,6 +518,30 @@
             <div class="table-container">
               <table id="sponsorshipTable"><thead><tr><th>Student</th><th>Class</th><th>Sponsor Type</th><th>Sponsor Name</th><th>Contact</th><th>Notes</th></tr></thead>
               <tbody id="sponsorshipTableBody"></tbody></table>
+            </div>
+          </div>
+        </div>
+
+        <!-- SCHOOL FEES -->
+        <div class="tab-content" id="tab-fees">
+          <div class="card">
+            <div class="card-header">
+              <h2>School Fees</h2>
+              <div class="share-btn-group no-print">
+                <button class="btn btn-primary btn-sm" id="syncFeeAccountsBtn" onclick="syncFeeAccountsFromStudents()" style="display:none;">Sync student accounts</button>
+              </div>
+            </div>
+            <p style="color:#666;">Student charges, payments, and outstanding balances in Kenyan shillings (KES).</p>
+            <div class="fee-summary-grid" id="feeSummary"></div>
+            <div class="form-group" style="max-width:360px;">
+              <label>Search by student or admission number</label>
+              <div class="search-box"><span class="search-icon">??</span><input type="text" id="feeSearch" placeholder="Search fees..." oninput="renderFees()"></div>
+            </div>
+            <div class="table-container">
+              <table id="feesTable">
+                <thead><tr><th>Adm No.</th><th>Student</th><th>Class</th><th>Fees Charged</th><th>Paid</th><th>Balance</th><th>Actions</th></tr></thead>
+                <tbody id="feesTableBody"></tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -1079,8 +1103,8 @@
       createUserWithEmailAndPassword
     } from "firebase/auth";
     import {
-      getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc,
-      getDoc, getDocs, onSnapshot, serverTimestamp, query, where, orderBy
+      getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, arrayUnion,
+      getDoc, getDocs, onSnapshot, serverTimestamp, query, where, orderBy, runTransaction
     } from "firebase/firestore";
     import {
       getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject
@@ -1091,6 +1115,7 @@
     let isTestMode = false;
     let activeTab = 'dashboard';
     let studentsCache = [];
+    let feeAccountsCache = [];
     let gradesCache = [];
     let attendanceCache = [];
     let warningsCache = [];
@@ -1164,7 +1189,7 @@ const ACADEMIC_YEARS = window.ACADEMIC_YEARS;
 const CURRENT_YEAR = window.CURRENT_YEAR;
     const REFERRAL_OPTIONS = ['None', 'Dentist', 'Eye Specialist', 'Orthopedic', 'Dermatologist', 'ENT Specialist', 'Psychologist', 'Nutritionist', 'Other'];
     const CONDITIONS = ['New Illness', 'Pre-existing Condition', 'Injury', 'Chronic Condition'];
-    const ROLES = ['admin', 'principal', 'teacher', 'nurse', 'doctor', 'secretary', 'director', 'hrio', 'nutritionist', 'labtech', 'radiographer', 'maintenance'];
+    const ROLES = ['admin', 'principal', 'teacher', 'nurse', 'doctor', 'secretary', 'director', 'hrio', 'nutritionist', 'labtech', 'radiographer', 'maintenance', 'finance'];
     const DORMS = ['Boys Dorm (Upstairs)', 'Boys Dorm (Downstairs)', 'Girls Dorm (Upstairs)', 'Girls Dorm (Downstairs)'];
 
     // HELPER FUNCTIONS
@@ -1436,6 +1461,7 @@ window.uploadStudentPhotoToFirebase = async function(file, studentId) {
     // STUDENT PROFILE
     // ============================================================
     window.showStudentProfile = function(studentId) {
+      if (currentUser?.role === 'finance') { window.openFinanceAccount(studentId); return; }
       const student = studentsCache.find(s => s.id === studentId);
       if (!student) {
         showToast('Student not found', 'error');
@@ -1651,6 +1677,18 @@ window.uploadStudentPhotoToFirebase = async function(file, studentId) {
           `}
         </div>
       `;
+
+      const feeAccount = feeAccountsCache.find(item => item.studentId === studentId || item.id === studentId);
+      if (feeAccount) {
+        const balance = feeTotals(feeAccount);
+        html += '<div class="profile-section" style="border-left-color:#27ae60;"><h4>School Fees</h4>' +
+          '<div class="profile-grid"><div class="item"><strong>Fees charged:</strong> ' + formatKES(balance.charged) + '</div>' +
+          '<div class="item"><strong>Paid:</strong> ' + formatKES(balance.paid) + '</div>' +
+          '<div class="item"><strong>Balance:</strong> <strong>' + formatKES(balance.balance) + '</strong></div></div>' +
+          (canManageFees() ? '<button class="btn btn-primary btn-sm" style="margin-top:10px;" onclick="openFinanceAccount(\'' + escapeFeeText(feeAccount.id) + '\')">Open fee account</button>' : '') + '</div>';
+      } else {
+        html += '<div class="profile-section" style="border-left-color:#27ae60;"><h4>School Fees</h4><p style="color:#777;">No fee account has been set up for this student yet.</p></div>';
+      }
 
       if (student.notes) {
         html += `
@@ -2152,6 +2190,7 @@ window.uploadStudentPhotoToFirebase = async function(file, studentId) {
       }
       
       await updateDoc(doc(db, 'students', editId), data);
+      await syncFeeIdentity(editId, data);
       showToast('✅ Student updated successfully!');
     } else {
       // Create student first, then upload photo
@@ -2170,6 +2209,7 @@ window.uploadStudentPhotoToFirebase = async function(file, studentId) {
         console.log('✅ Photo uploaded to Firebase:', downloadURL);
       }
       
+      await syncFeeIdentity(studentId, data);
       showToast('✅ Student added successfully!');
     }
     closeModal();
@@ -5041,25 +5081,201 @@ function printAnalytics() {
       }
     };
    
-       // ============================================================
+   
+    // ============================================================
+    // SCHOOL FEES
+    // ============================================================
+    function canManageFees() {
+      return ['admin', 'director', 'principal', 'finance'].includes(currentUser?.role || '');
+    }
+
+    function canSetFeeCharges() {
+      return ['admin', 'director', 'principal', 'finance'].includes(currentUser?.role || '');
+    }
+
+    function feeTotals(account) {
+      const charged = Number(account?.feesCharged) || 0;
+      const paid = (Array.isArray(account?.payments) ? account.payments : [])
+        .reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+      return { charged, paid, balance: charged - paid };
+    }
+
+    function formatKES(amount) {
+      return new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 2 }).format(Number(amount) || 0);
+    }
+
+    function escapeFeeText(value) {
+      return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+
+    window.renderFees = function() {
+      const body = document.getElementById('feesTableBody');
+      const summary = document.getElementById('feeSummary');
+      if (!body || !summary) return;
+      const search = (document.getElementById('feeSearch')?.value || '').trim().toLowerCase();
+      const filtered = feeAccountsCache.filter(account => {
+        const haystack = [account.studentName, account.admNo, account.class].join(' ').toLowerCase();
+        return !search || haystack.includes(search);
+      });
+      const totals = feeAccountsCache.reduce((all, account) => {
+        const current = feeTotals(account);
+        all.charged += current.charged;
+        all.paid += current.paid;
+        all.balance += current.balance;
+        return all;
+      }, { charged: 0, paid: 0, balance: 0 });
+      summary.innerHTML =
+        '<div class="fee-summary-card">Total fees charged<strong>' + formatKES(totals.charged) + '</strong></div>' +
+        '<div class="fee-summary-card">Total payments received<strong>' + formatKES(totals.paid) + '</strong></div>' +
+        '<div class="fee-summary-card">Total outstanding<strong>' + formatKES(totals.balance) + '</strong></div>';
+      body.innerHTML = filtered.map(account => {
+        const current = feeTotals(account);
+        return '<tr>' +
+          '<td><strong>' + escapeFeeText(account.admNo || '-') + '</strong></td>' +
+          '<td><button class="student-name-link" onclick="openFinanceAccount(\'' + escapeFeeText(account.id) + '\')">' + escapeFeeText(account.studentName || 'Unnamed student') + '</button></td>' +
+          '<td>' + escapeFeeText(account.class || '-') + '</td>' +
+          '<td>' + formatKES(current.charged) + '</td>' +
+          '<td>' + formatKES(current.paid) + '</td>' +
+          '<td><strong>' + formatKES(current.balance) + '</strong></td>' +
+          '<td><button class="btn btn-primary btn-sm" onclick="openFinanceAccount(\'' + escapeFeeText(account.id) + '\')">View / Update</button></td>' +
+        '</tr>';
+      }).join('') || '<tr><td colspan="7" style="text-align:center;color:#999;padding:20px;">No fee accounts found. An administrator can sync the student accounts.</td></tr>';
+    };
+
+    window.openFinanceAccount = function(studentId) {
+      if (!canManageFees()) { showToast('You do not have access to finance records', 'error'); return; }
+      const account = feeAccountsCache.find(item => item.id === studentId || item.studentId === studentId);
+      if (!account) { showToast('Fee account not found', 'error'); return; }
+      const totals = feeTotals(account);
+      const payments = (Array.isArray(account.payments) ? account.payments : []).slice().reverse();
+      const history = payments.length ? payments.map(payment =>
+        '<tr><td>' + escapeFeeText(payment.date ? new Date(payment.date).toLocaleDateString() : '-') + '</td>' +
+        '<td>' + formatKES(payment.amount) + '</td><td>' + escapeFeeText(payment.reference || '-') + '</td>' +
+        '<td>' + escapeFeeText(payment.recordedBy || '-') + '</td></tr>'
+      ).join('') : '<tr><td colspan="4" style="text-align:center;color:#999;padding:14px;">No payments recorded.</td></tr>';
+      const html =
+        '<div class="profile-section"><h4>' + escapeFeeText(account.studentName || 'Student') + '</h4>' +
+        '<div class="profile-grid"><div class="item"><strong>Admission No:</strong> ' + escapeFeeText(account.admNo || '-') + '</div>' +
+        '<div class="item"><strong>Class:</strong> ' + escapeFeeText(account.class || '-') + '</div>' +
+        '<div class="item"><strong>Fees charged:</strong> ' + formatKES(totals.charged) + '</div>' +
+        '<div class="item"><strong>Paid:</strong> ' + formatKES(totals.paid) + '</div>' +
+        '<div class="item"><strong>Balance:</strong> <strong>' + formatKES(totals.balance) + '</strong></div></div></div>' +
+        '<div class="profile-section"><h4>Set total fees charged (KES)</h4>' +
+        '<div class="form-row"><div class="form-group"><label>Total fees for this student</label>' +
+        '<input type="number" min="0" step="0.01" id="feeChargeAmount" value="' + totals.charged + '"></div>' +
+        '<button class="btn btn-primary" style="align-self:end;margin-bottom:16px;" onclick="saveFeeCharges(\'' + escapeFeeText(account.id) + '\')">Save charges</button></div></div>' +
+        '<div class="profile-section"><h4>Record a payment (KES)</h4>' +
+        '<div class="form-row"><div class="form-group"><label>Amount received</label><input type="number" min="0.01" step="0.01" id="feePaymentAmount" placeholder="e.g. 5000"></div>' +
+        '<div class="form-group"><label>Receipt / reference number</label><input type="text" id="feePaymentReference" placeholder="Optional"></div></div>' +
+        '<button class="btn btn-success" onclick="recordFeePayment(\'' + escapeFeeText(account.id) + '\')">Record payment</button></div>' +
+        '<div class="profile-section"><h4>Payment history</h4><div class="table-container"><table><thead><tr><th>Date</th><th>Amount</th><th>Receipt / Reference</th><th>Recorded By</th></tr></thead><tbody>' + history + '</tbody></table></div></div>';
+      openModal('School Fees: ' + (account.studentName || 'Student'), html);
+    };
+
+    window.saveFeeCharges = async function(studentId) {
+      if (!canSetFeeCharges()) { showToast('You do not have permission to change fees', 'error'); return; }
+      const amount = Number(document.getElementById('feeChargeAmount')?.value);
+      if (!Number.isFinite(amount) || amount < 0) { showToast('Enter a valid fee amount', 'error'); return; }
+      const account = feeAccountsCache.find(item => item.id === studentId);
+      if (!account) { showToast('Fee account not found', 'error'); return; }
+      try {
+        await updateDoc(doc(db, 'feeAccounts', studentId), { feesCharged: amount, updatedAt: serverTimestamp() });
+        const refreshed = await getDoc(doc(db, 'feeAccounts', studentId));
+        if (refreshed.exists()) {
+          feeAccountsCache = feeAccountsCache.map(item => item.id === studentId ? { id: studentId, ...refreshed.data() } : item);
+          window.openFinanceAccount(studentId);
+        }
+        showToast('Fee charges saved');
+      } catch (error) { showToast('Could not save fees: ' + error.message, 'error'); }
+    };
+
+    window.recordFeePayment = async function(studentId) {
+      if (!canManageFees()) { showToast('You do not have permission to record payments', 'error'); return; }
+      const account = feeAccountsCache.find(item => item.id === studentId);
+      if (!account) { showToast('Fee account not found', 'error'); return; }
+      const amount = Number(document.getElementById('feePaymentAmount')?.value);
+      if (!Number.isFinite(amount) || amount <= 0) { showToast('Enter a valid payment amount', 'error'); return; }
+      const reference = document.getElementById('feePaymentReference')?.value.trim() || '';
+      const payment = {
+        amount,
+        reference,
+        date: new Date().toISOString(),
+        recordedBy: currentUser?.fullName || currentUser?.email || 'Finance Officer'
+      };
+      try {
+        const accountRef = doc(db, 'feeAccounts', studentId);
+        await runTransaction(db, async (transaction) => {
+          const latest = await transaction.get(accountRef);
+          if (!latest.exists()) throw new Error('Fee account not found');
+          if (amount > feeTotals(latest.data()).balance) throw new Error('Payment cannot exceed the current outstanding balance');
+          transaction.update(accountRef, { payments: arrayUnion(payment), updatedAt: serverTimestamp() });
+        });
+        const refreshed = await getDoc(accountRef);
+        if (refreshed.exists()) {
+          feeAccountsCache = feeAccountsCache.map(item => item.id === studentId ? { id: studentId, ...refreshed.data() } : item);
+          window.openFinanceAccount(studentId);
+        }
+        showToast('Payment recorded');
+      } catch (error) { showToast('Could not record payment: ' + error.message, 'error'); }
+    };
+
+    async function syncFeeIdentity(studentId, student) {
+      if (!['admin', 'director', 'principal'].includes(currentUser?.role || '')) return;
+      const accountRef = doc(db, 'feeAccounts', studentId);
+      const existing = await getDoc(accountRef);
+      const fields = {
+        studentId,
+        studentName: [student.firstName, student.lastName].filter(Boolean).join(' '),
+        admNo: student.admNo || '',
+        class: student.class || '',
+        updatedAt: serverTimestamp()
+      };
+      if (!existing.exists()) {
+        fields.feesCharged = 0;
+        fields.payments = [];
+      }
+      await setDoc(accountRef, fields, { merge: true });
+    }
+
+    window.syncFeeAccountsFromStudents = async function() {
+      if (!['admin', 'director', 'principal'].includes(currentUser?.role || '')) {
+        showToast('Only an administrator or school leader can sync student accounts', 'error'); return;
+      }
+      if (!studentsCache.length) { showToast('Student records have not loaded yet', 'warning'); return; }
+      try {
+        const existing = await getDocs(collection(db, 'feeAccounts'));
+        const known = new Set(existing.docs.map(item => item.id));
+        let created = 0;
+        for (const student of studentsCache) {
+          const fields = {
+            studentId: student.id,
+            studentName: [student.firstName, student.lastName].filter(Boolean).join(' '),
+            admNo: student.admNo || '',
+            class: student.class || '',
+            updatedAt: serverTimestamp()
+          };
+          if (!known.has(student.id)) {
+            fields.feesCharged = 0;
+            fields.payments = [];
+            created++;
+          }
+          await setDoc(doc(db, 'feeAccounts', student.id), fields, { merge: true });
+        }
+        showToast(created ? 'Fee accounts synced. ' + created + ' new accounts created with zero fees.' : 'Student fee account details refreshed.');
+      } catch (error) { showToast('Could not sync fee accounts: ' + error.message, 'error'); }
+    };
+
+    // ============================================================
     // AUTHENTICATION FUNCTIONS
     // ============================================================
 
-    // Main login handler - checks for test mode first
+    // Sign in through Firebase Authentication
     window.handleLogin = function() {
       const email = document.getElementById('loginEmail').value.trim();
       const password = document.getElementById('loginPassword').value;
       
-      // Check for test credentials FIRST
-      if (email === 'test@test.com' && password === 'test123') {
-        forceTestLogin();
-        return;
-      }
-      
-      // If offline, force test mode
       if (!navigator.onLine) {
-        showToast('📶 You are offline. Using test mode.', 'warning');
-        forceTestLogin();
+        document.getElementById('loginError').textContent = 'You are offline. Connect to the internet to sign in.';
         return;
       }
       
@@ -5128,7 +5344,7 @@ function printAnalytics() {
 
         setupPermissions();
         startListeners();
-        showTab('dashboard');
+        showTab(currentUser.role === 'finance' ? 'fees' : 'dashboard');
         showToast(`Welcome, ${currentUser.fullName || currentUser.email}!`);
 
       } catch (err) {
@@ -5152,33 +5368,26 @@ function printAnalytics() {
       }
     };
 
-    window.testLogin = function() {
-      try {
-        console.log('🧪 TEST MODE: Logging in with test account');
-        currentUser = {
-          uid: 'test123',
-          email: 'test@test.com',
-          fullName: 'Test Admin',
-          role: 'admin',
-          approvalStatus: 'approved'
-        };
-        document.getElementById('loginPage').style.display = 'none';
-        document.getElementById('appContainer').style.display = 'block';
-        document.getElementById('currentUserDisplay').textContent = 'Test Admin';
-        document.getElementById('currentRoleBadge').textContent = 'ADMIN';
-        isTestMode = true;
-        setupPermissions();
-        loadSampleData();
-        showTab('dashboard');
-        showToast('✅ Test login successful! (Demo Mode)', 'success');
-      } catch (err) {
-        console.error('Test login error:', err);
-        showToast('Error with test login: ' + err.message, 'error');
-      }
-    };
+    window.testLogin = function() { showToast('Demo login is disabled. Please use your approved account.', 'error'); };
 
     window.handleLogout = async function() {
       try {
+        stopListeners();
+        studentsCache = [];
+        feeAccountsCache = [];
+        gradesCache = [];
+        attendanceCache = [];
+        warningsCache = [];
+        suspensionsCache = [];
+        expulsionsCache = [];
+        clinicCache = [];
+        teachersCache = [];
+        teacherAttCache = [];
+        prefectsCache = [];
+        usersCache = [];
+        auditCache = [];
+        maintenanceCache = [];
+        pendingRegistrationsCache = [];
         if (!isTestMode) {
           await signOut(auth);
         }
@@ -5222,7 +5431,7 @@ function printAnalytics() {
           <div class="form-group"><label>👤 Full Name *</label><input type="text" id="signupName" placeholder="Your full name"></div>
           <div class="form-group"><label>🔒 Password * (min 6 characters)</label><input type="password" id="signupPassword" placeholder="Create a password"></div>
           <div class="form-group"><label>🔒 Confirm Password *</label><input type="password" id="signupConfirm" placeholder="Confirm your password"></div>
-          <div class="form-group"><label>Role</label><select id="signupRole"><option value="teacher">Teacher</option><option value="admin">Admin</option><option value="nurse">Nurse</option><option value="doctor">Doctor</option><option value="maintenance">Maintenance</option></select></div>
+          <div class="form-group"><label>Role</label><select id="signupRole"><option value="teacher">Teacher</option><option value="nurse">Nurse</option><option value="doctor">Doctor</option><option value="maintenance">Maintenance</option><option value="finance">Finance Officer</option></select></div>
           <div class="form-group"><label>Class (for teachers)</label><select id="signupClass"><option value="">None</option>${CLASSES.map(c => `<option value="${c}">${c}</option>`).join('')}</select></div>
           <button class="btn btn-primary" onclick="handleSignup()" style="width:100%;padding:14px;font-size:16px;">📝 Submit Registration</button>
         </div>
@@ -5284,11 +5493,24 @@ function printAnalytics() {
       const role = currentUser?.role || '';
       const isAdmin = role === 'admin';
       const isDirector = role === 'director';
+      document.querySelectorAll('#sidebar .nav-item:not(#usersNav):not(#auditNav):not(#registrationsNav):not(#feesNav)').forEach(item => { item.style.display = 'flex'; });
+      document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { if (section.id !== 'adminSection' && section.id !== 'financeSection') section.style.display = ''; });
 
       document.getElementById('adminSection').style.display = (isAdmin || isDirector) ? 'block' : 'none';
       document.getElementById('usersNav').style.display = isAdmin ? 'flex' : 'none';
       document.getElementById('auditNav').style.display = isAdmin ? 'flex' : 'none';
       document.getElementById('registrationsNav').style.display = (isAdmin || isDirector) ? 'flex' : 'none';
+      const isFinance = role === 'finance';
+      const canSeeFees = isAdmin || isDirector || role === 'principal' || isFinance;
+      document.getElementById('feesNav').style.display = canSeeFees ? 'flex' : 'none';
+      document.getElementById('financeSection').style.display = canSeeFees ? 'block' : 'none';
+      document.getElementById('syncFeeAccountsBtn').style.display = (isAdmin || isDirector || role === 'principal') ? 'inline-flex' : 'none';
+      if (isFinance) {
+        document.querySelectorAll('#sidebar .nav-item').forEach(item => { if (item.id !== 'feesNav') item.style.display = 'none'; });
+        document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { if (section.id !== 'financeSection') section.style.display = 'none'; });
+        document.getElementById('financeSection').style.display = 'block';
+        document.getElementById('feesNav').style.display = 'flex';
+      }
     }
 
     function canEdit(tab) {
@@ -5349,6 +5571,18 @@ function printAnalytics() {
     // ============================================================
     function startListeners() {
       if (isTestMode) return;
+      if (currentUser?.role === 'finance') {
+        unsubscribers.push(onSnapshot(collection(db, 'feeAccounts'), (snap) => {
+          feeAccountsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          refreshCurrentView();
+        }, (error) => showToast('Could not load fee records: ' + error.message, 'error')));
+        return;
+      }
+
+      unsubscribers.push(onSnapshot(collection(db, 'feeAccounts'), (snap) => {
+        feeAccountsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (activeTab === 'fees') renderFees();
+      }, (error) => showToast('Could not load fee records: ' + error.message, 'error')));
 
       unsubscribers.push(onSnapshot(collection(db, 'students'), (snap) => {
         studentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -5405,21 +5639,27 @@ function printAnalytics() {
         refreshCurrentView();
       }));
 
-      unsubscribers.push(onSnapshot(collection(db, 'users'), (snap) => {
-        usersCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        if (activeTab === 'users') renderUsers();
-        populateAuditFilter();
-      }));
+      if (currentUser?.role === 'admin' || currentUser?.role === 'director') {
+        unsubscribers.push(onSnapshot(collection(db, 'users'), (snap) => {
+          usersCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (activeTab === 'users') renderUsers();
+          populateAuditFilter();
+        }));
+      }
 
-      unsubscribers.push(onSnapshot(collection(db, 'pendingRegistrations'), (snap) => {
-        pendingRegistrationsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        if (activeTab === 'registrations') renderRegistrations();
-      }));
+      if (currentUser?.role === 'admin' || currentUser?.role === 'director') {
+        unsubscribers.push(onSnapshot(collection(db, 'pendingRegistrations'), (snap) => {
+          pendingRegistrationsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (activeTab === 'registrations') renderRegistrations();
+        }));
+      }
 
-      unsubscribers.push(onSnapshot(query(collection(db, 'auditLog'), orderBy('time', 'desc')), (snap) => {
-        auditCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        if (activeTab === 'audit') renderAudit();
-      }));
+      if (currentUser?.role === 'admin') {
+        unsubscribers.push(onSnapshot(query(collection(db, 'auditLog'), orderBy('time', 'desc')), (snap) => {
+          auditCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (activeTab === 'audit') renderAudit();
+        }));
+      }
     }
 
     function stopListeners() { unsubscribers.forEach(u => u()); unsubscribers = []; }
@@ -5428,6 +5668,14 @@ function printAnalytics() {
     // UI FUNCTIONS
     // ============================================================
     window.showTab = function(tabName) {
+      const role = currentUser?.role || '';
+      const financeOnly = role === 'finance';
+      const canAccessFees = ['admin', 'director', 'principal', 'finance'].includes(role);
+      if ((financeOnly && tabName !== 'fees') || (tabName === 'fees' && !canAccessFees)) {
+        showToast('You do not have access to that section', 'error');
+        if (financeOnly && activeTab !== 'fees') window.showTab('fees');
+        return;
+      }
       activeTab = tabName;
       document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
       document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
@@ -5454,6 +5702,7 @@ function printAnalytics() {
     case 'dashboard': renderDashboard(); break;
     case 'students': renderStudents(); break;
     case 'sponsorship': renderSponsorship(); break;
+    case 'fees': renderFees(); break;
     case 'grades': renderGrades(); break;
     case 'attendance': renderAttendance(); break;
     case 'classPerformance': 
@@ -5480,6 +5729,7 @@ function printAnalytics() {
     // REFRESH DATA FUNCTION
     // ============================================================
     window.refreshData = function() {
+      if (currentUser?.role === 'finance') { renderFees(); showToast('Fee records refreshed'); return; }
       showToast('🔄 Refreshing data...', 'info');
       
       // Force reload of current tab
@@ -5948,37 +6198,13 @@ const filteredGrades = filterGradesByYear(gradesCache);
     // [Continue with renderAttendance, renderClassPerformance, renderWarnings, renderSuspensions, renderExpulsions, renderClinic, renderPrefects, renderTeachers, renderTeacherAttendance, renderMaintenance, renderMaintenanceDept, renderAnalytics, renderUsers, renderRegistrations, renderAudit, printTab, shareTab, etc.]
     
     // ============================================================
-    // FORCE TEST MODE - Bypass Firebase connection issues
+    // Legacy demo data helpers
     // ============================================================
     console.log('🚀 Starting application...');
     
     // Force test login function (moved outside)
 window.forceTestLogin = function() {
-      console.log('🔓 Forcing test login...');
-      window.currentUser = {
-        uid: 'test123',
-        email: 'test@test.com',
-        fullName: 'Test Admin',
-        role: 'admin',
-        approvalStatus: 'approved'
-      };
-      window.isTestMode = true;
-      document.getElementById('loginPage').style.display = 'none';
-      document.getElementById('appContainer').style.display = 'block';
-      document.getElementById('currentUserDisplay').textContent = 'Test Admin';
-      document.getElementById('currentRoleBadge').textContent = 'ADMIN';
-      
-      setupPermissions();
-      
-      // Load sample data
-      if (typeof loadSampleData === 'function') {
-        loadSampleData();
-      } else {
-        loadSampleDataFallback();
-      }
-      
-      showTab('dashboard');
-      showToast('✅ Test mode active! (Offline)', 'success');
+      showToast('Demo login is disabled. Please use your approved account.', 'error');
     };
     
     // Fallback sample data
@@ -6153,7 +6379,6 @@ document.addEventListener('DOMContentLoaded', function() {
     
     console.log('🚀 Mara Christian High School Management System');
     console.log('📚 Version 28.0.0 - Complete Version with All Tabs');
-    console.log('🔑 Test Login: test@test.com / test123');
     console.log('✅ All dashboard tabs restored!');
 });
 

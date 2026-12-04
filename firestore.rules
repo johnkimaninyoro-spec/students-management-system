@@ -1,0 +1,87 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+    function hasProfile() {
+      return signedIn() && exists(userPath(request.auth.uid));
+    }
+    function profile() {
+      return get(userPath(request.auth.uid)).data;
+    }
+    function approved() {
+      return hasProfile() && profile().get('approvalStatus', '') != 'pending' && profile().get('approvalStatus', '') != 'rejected';
+    }
+    function role() {
+      return hasProfile() ? profile().role : '';
+    }
+    function isFinance() {
+      return role() == 'finance';
+    }
+    function isAdminOrDirector() {
+      return approved() && role() in ['admin', 'director'];
+    }
+    function canManageFees() {
+      return approved() && role() in ['admin', 'director', 'principal', 'finance'];
+    }
+    function allowedRequestedRole(value) {
+      return value in [
+        'teacher', 'nurse', 'doctor', 'maintenance', 'finance',
+        'secretary', 'principal', 'director', 'hrio', 'nutritionist',
+        'labtech', 'radiographer'
+      ];
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdminOrDirector());
+      allow list: if isAdminOrDirector();
+      allow create: if isAdminOrDirector() ||
+        (signedIn() && request.auth.uid == uid &&
+         request.resource.data.role is string &&
+         allowedRequestedRole(request.resource.data.role) &&
+         request.resource.data.approvalStatus == 'pending');
+      allow update: if isAdminOrDirector() ||
+        (signedIn() && request.auth.uid == uid &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['lastLogin', 'loginCount']));
+      allow delete: if role() == 'admin' && approved();
+    }
+
+    match /pendingRegistrations/{uid} {
+      allow get, list: if isAdminOrDirector();
+      allow create: if signedIn() && request.auth.uid == uid &&
+        allowedRequestedRole(request.resource.data.requestedRole) &&
+        request.resource.data.status == 'pending';
+      allow update, delete: if isAdminOrDirector();
+    }
+
+    match /feeAccounts/{studentId} {
+      allow read: if approved();
+      allow create, update: if canManageFees() &&
+        request.resource.data.feesCharged is number &&
+        request.resource.data.feesCharged >= 0 &&
+        request.resource.data.payments is list;
+      allow delete: if role() == 'admin' && approved();
+    }
+
+    match /auditLog/{entryId} {
+      allow read: if role() == 'admin' && approved();
+      allow create: if approved() && !isFinance();
+      allow update, delete: if role() == 'admin' && approved();
+    }
+
+    // Finance accounts are the only school records available to the finance role.
+    // Other approved roles retain the existing app's access to its school collections.
+    match /{collectionName}/{document=**} {
+      allow read, write: if approved() && !isFinance() &&
+        collectionName != 'users' &&
+        collectionName != 'pendingRegistrations' &&
+        collectionName != 'feeAccounts' &&
+        collectionName != 'auditLog';
+    }
+  }
+}
