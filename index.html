@@ -210,6 +210,14 @@
     .charts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 20px; }
     .chart-container { position: relative; height: 280px; }
     .stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .director-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; padding: 8px 0 14px; }
+    .director-summary-card { width: 100%; min-height: 148px; padding: 20px; border: 0; border-radius: 16px; color: #fff; text-align: left; cursor: pointer; box-shadow: 0 8px 20px rgba(21,45,70,.15); transition: transform .2s ease, box-shadow .2s ease; background: var(--director-card); }
+    .director-summary-card:hover { transform: translateY(-4px); box-shadow: 0 12px 25px rgba(21,45,70,.22); }
+    .director-summary-card .director-icon { display: block; font-size: 28px; margin-bottom: 12px; }
+    .director-summary-card .director-value { display: block; font-size: 25px; line-height: 1.2; font-weight: 750; overflow-wrap: anywhere; }
+    .director-summary-card .director-label { display: block; margin-top: 5px; font-size: 14px; font-weight: 650; opacity: .96; }
+    .director-summary-card .director-detail { display: block; margin-top: 7px; font-size: 12px; opacity: .86; }
+    @media (max-width: 480px) { .director-summary-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; } .director-summary-card { min-height: 132px; padding: 14px; } .director-summary-card .director-value { font-size: 20px; } }
     .stat-card { background: var(--white); border-radius: 6px; padding: 8px 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); text-align: center; border-top: 3px solid var(--primary-light); cursor: pointer; transition: all 0.3s ease; position: relative; overflow: hidden; }
     .stat-card:hover { transform: translateY(-3px); box-shadow: 0 4px 15px rgba(0,0,0,0.15); }
     .stat-card .stat-number { font-size: 1.2em; font-weight: 700; color: var(--primary); line-height: 1.2; }
@@ -439,7 +447,7 @@
       <div class="content-area" id="contentArea">
         <!-- DASHBOARD -->
         <div class="tab-content active" id="tab-dashboard">
-          <div class="card">
+          <div class="card" id="dashboardMainStatsCard">
             <div class="card-header">
               <h2>📊 Dashboard Overview</h2>
               <span style="font-size:0.8em;color:var(--gray);">Click any card to view filtered data</span>
@@ -459,15 +467,15 @@
 </div>
             <div class="stats-grid" id="dashboardStats"></div>
           </div>
-          <div class="card">
+          <div class="card" id="dashboardBoardingCard">
             <div class="card-header"><h3>🏠 Boarding Status</h3></div>
             <div class="stats-grid" id="boardingStats"></div>
           </div>
-          <div class="card">
+          <div class="card" id="dashboardStaffCard">
             <div class="card-header"><h3>👨‍🏫 Teacher Breakdown</h3></div>
             <div class="stats-grid" id="staffBreakdownStats"></div>
           </div>
-          <div class="charts-grid">
+          <div class="charts-grid" id="dashboardCharts">
             <div class="card"><div class="card-header"><h3>Students Per Class</h3></div><div class="chart-container"><canvas id="dashClassChart"></canvas></div></div>
             <div class="card"><div class="card-header"><h3>Grade Distribution</h3></div><div class="chart-container"><canvas id="dashGradeChart"></canvas></div></div>
             <div class="card"><div class="card-header"><h3>Attendance Trend (7 Days)</h3></div><div class="chart-container"><canvas id="dashAttendanceChart"></canvas></div></div>
@@ -6088,8 +6096,34 @@ const filteredGrades = filterGradesByYear(gradesCache);
       });
       const avgGrade = gradeCount > 0 ? Math.round(totalScore / gradeCount) : 0;
       const pendingMaintenance = maintenanceCache.filter(m => m.status === 'Pending').length;
+      const dashboardStats = document.getElementById('dashboardStats');
+      const isDirectorDashboard = currentUser?.role === 'director';
+      const directorFees = feeAccountsCache.reduce((totals, account) => {
+        const current = feeTotals(account);
+        totals.charged += current.charged;
+        totals.balance += current.balance;
+        return totals;
+      }, { charged: 0, balance: 0 });
+      dashboardStats.className = isDirectorDashboard ? 'director-summary-grid' : 'stats-grid';
+      document.getElementById('dashboardBoardingCard').style.display = isDirectorDashboard ? 'none' : '';
+      document.getElementById('dashboardStaffCard').style.display = isDirectorDashboard ? 'none' : '';
+      document.getElementById('dashboardCharts').style.display = isDirectorDashboard ? 'none' : '';
+      document.getElementById('dashboardYearFilter').closest('.form-row').style.display = isDirectorDashboard ? 'none' : '';
+      const dashboardHint = document.querySelector('#dashboardMainStatsCard .card-header span');
+      if (dashboardHint) dashboardHint.textContent = isDirectorDashboard ? 'Select a summary card to open that section' : 'Click any card to view filtered data';
 
-      document.getElementById('dashboardStats').innerHTML = `
+      if (isDirectorDashboard) {
+        dashboardStats.innerHTML = `
+          <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#1d4ed8,#38bdf8);" onclick="showTab('fees')"><span class="director-icon">💳</span><span class="director-value">${formatKES(directorFees.charged)}</span><span class="director-label">Fees</span><span class="director-detail">Outstanding ${formatKES(directorFees.balance)}</span></button>
+          <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#6d28d9,#a78bfa);" onclick="showTab('students')"><span class="director-icon">🎓</span><span class="director-value">${total}</span><span class="director-label">Students</span><span class="director-detail">Open student records</span></button>
+          <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#c2410c,#fb923c);" onclick="showTab('sponsorship')"><span class="director-icon">🤝</span><span class="director-value">${sponsoredTotal}</span><span class="director-label">Sponsored Students</span><span class="director-detail">View sponsorships</span></button>
+          <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#b91c1c,#fb7185);" onclick="showTab('warnings')"><span class="director-icon">⚖️</span><span class="director-value">${warningsCache.length + suspensionsCache.length + expulsionsCache.length}</span><span class="director-label">Disciplinary Cases</span><span class="director-detail">${warningsCache.length} warnings · ${suspensionsCache.length} suspensions · ${expulsionsCache.length} expulsions</span></button>
+          <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#047857,#34d399);" onclick="showTab('attendance')"><span class="director-icon">✅</span><span class="director-value">${presentToday}</span><span class="director-label">Attendance</span><span class="director-detail">Students present today</span></button>
+          <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#0e7490,#22d3ee);" onclick="showTab('teachers')"><span class="director-icon">👥</span><span class="director-value">${teachersCache.filter(t => t.status === 'Active').length}</span><span class="director-label">Staff</span><span class="director-detail">View staff records</span></button>
+          <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#7e22ce,#d946ef);" onclick="showTab('clinic')"><span class="director-icon">🏥</span><span class="director-value">${clinicCache.length}</span><span class="director-label">Clinic Visits</span><span class="director-detail">View clinic records</span></button>
+        `;
+      } else {
+      dashboardStats.innerHTML = `
         <div class="stat-card" onclick="showTab('students')"><span class="stat-icon">👩‍🎓</span><div class="stat-number">${total}</div><div class="stat-label">Total Students</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#3498db;" onclick="applyStudentFilter('gender','Male','Boys')"><span class="stat-icon">👦</span><div class="stat-number">${male}</div><div class="stat-label">Boys</div><div class="click-hint">Click to filter</div></div>
         <div class="stat-card" style="border-top-color:#e91e8c;" onclick="applyStudentFilter('gender','Female','Girls')"><span class="stat-icon">👧</span><div class="stat-number">${female}</div><div class="stat-label">Girls</div><div class="click-hint">Click to filter</div></div>
@@ -6105,6 +6139,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
         <div class="stat-card" style="border-top-color:#f39c12;" onclick="applyStudentFilter('status','Day Scholar','Day Scholars')"><span class="stat-icon">🚶</span><div class="stat-number">${dayScholars}</div><div class="stat-label">Day Scholars</div><div class="click-hint">Click to filter</div></div>
         <div class="stat-card" style="border-top-color:#e67e22;" onclick="showTab('maintenance')"><span class="stat-icon">🔧</span><div class="stat-number">${pendingMaintenance}</div><div class="stat-label">Pending Maintenance</div><div class="click-hint">Click to view</div></div>
       `;
+      }
 
       document.getElementById('staffBreakdownStats').innerHTML = `
         <div class="stat-card" style="border-top-color:#2ecc71;" onclick="showTab('teachers')"><span class="stat-icon">👨‍🏫</span><div class="stat-number">${teachersCache.filter(t => t.status === 'Active').length}</div><div class="stat-label">Total Teachers</div><div class="click-hint">Click to view</div></div>
