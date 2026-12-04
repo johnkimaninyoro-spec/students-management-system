@@ -31,6 +31,13 @@ service cloud.firestore {
     function canEditFeeSetup() {
       return approved() && role() in ['admin', 'director', 'principal'];
     }
+    function financeEligibleStudent(studentId) {
+      let studentPath = /databases/$(database)/documents/feeAccounts/$(studentId);
+      return exists(studentPath) &&
+        get(studentPath).data.class is string &&
+        get(studentPath).data.class != 'Form 3 East' &&
+        get(studentPath).data.class != 'Form 3 West';
+    }
     function allowedRequestedRole(value) {
       return value in [
         'teacher', 'nurse', 'doctor', 'maintenance', 'finance',
@@ -63,7 +70,11 @@ service cloud.firestore {
     }
 
     match /feeAccounts/{studentId} {
-      allow read: if approved() && role() in ['admin', 'director', 'principal', 'finance'];
+      allow read: if approved() && (
+        role() in ['admin', 'director', 'principal'] ||
+        (role() == 'finance' && resource.data.class is string &&
+         resource.data.class != 'Form 3 East' && resource.data.class != 'Form 3 West')
+      );
       allow create, update: if canEditFeeSetup() &&
         request.resource.data.feesCharged is number &&
         request.resource.data.feesCharged >= 0 &&
@@ -72,9 +83,14 @@ service cloud.firestore {
     }
 
     match /feePayments/{paymentId} {
-      allow read: if approved() && role() in ['admin', 'director', 'principal', 'finance'];
+      allow read: if approved() && (
+        role() in ['admin', 'director', 'principal'] ||
+        (role() == 'finance' && resource.data.studentClass is string &&
+         resource.data.studentClass != 'Form 3 East' && resource.data.studentClass != 'Form 3 West')
+      );
       allow create: if approved() && role() == 'finance' &&
         request.resource.data.studentId is string &&
+        financeEligibleStudent(request.resource.data.studentId) &&
         request.resource.data.amount is number && request.resource.data.amount > 0 &&
         request.resource.data.term in ['Term 1', 'Term 2', 'Term 3'] &&
         request.resource.data.proofType in ['Bank slip', 'Cheque', 'M-Pesa confirmation'] &&

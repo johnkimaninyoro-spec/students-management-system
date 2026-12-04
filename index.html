@@ -4985,6 +4985,24 @@ function printAnalytics() {
       const opening = i === 2 ? full : Math.round(full * 0.75);
       return { full, opening, remainder: full - opening };
     }
+    function isFinanceExcludedClass(className) {
+      return /^Form\s*3(?:\s|$)/i.test(String(className || '').trim());
+    }
+    function applyScheduledCharges(student, existing = {}) {
+      const feesByTerm = existing.feesByTerm && typeof existing.feesByTerm === 'object' ? { ...existing.feesByTerm } : {};
+      const hasBreakdown = !!(existing.feesByTerm && typeof existing.feesByTerm === 'object');
+      const unassignedFeesCharged = hasBreakdown
+        ? Number(existing.unassignedFeesCharged) || 0
+        : Number(existing.feesCharged) || 0;
+      const studentFeeInfo = { class: student.class || '', status: student.status || '' };
+      FEE_TERMS.forEach(term => {
+        const scheduled = feeScheduleFor(studentFeeInfo, term);
+        if (!scheduled) return;
+        if (!(Number(feesByTerm[term]) > 0)) feesByTerm[term] = scheduled.full;
+      });
+      const feesCharged = unassignedFeesCharged + Object.values(feesByTerm).reduce((sum, amount) => sum + (Number(amount) || 0), 0);
+      return { feesByTerm, unassignedFeesCharged, feesCharged };
+    }
     function approvedPayments(account, term) {
       const legacy = (Array.isArray(account?.payments) ? account.payments : []).filter(p => !term || term === 'all' || (term === 'unassigned' ? !p.term : p.term === term)).reduce((s,p) => s + (Number(p.amount) || 0), 0);
       const receipts = feePaymentsCache.filter(p => p.studentId === (account?.studentId || account?.id) && p.status !== 'rejected' && (!term || term === 'all' || (term === 'unassigned' ? !p.term : p.term === term))).reduce((s,p) => s + (Number(p.amount) || 0), 0);
@@ -5032,11 +5050,12 @@ function printAnalytics() {
       const search = (document.getElementById('feeSearch')?.value || '').trim().toLowerCase();
       const term = document.getElementById('feeTermFilter')?.value || 'all';
       const totalsFor = account => feeTermTotals(account, term);
-      const filtered = feeAccountsCache.filter(account => {
+      const eligibleAccounts = feeAccountsCache.filter(account => !isFinanceExcludedClass(account.class));
+      const filtered = eligibleAccounts.filter(account => {
         const haystack = [account.studentName, account.admNo, account.class].join(' ').toLowerCase();
         return !search || haystack.includes(search);
       });
-      const totals = feeAccountsCache.reduce((all, account) => {
+      const totals = eligibleAccounts.reduce((all, account) => {
         const current = totalsFor(account);
         all.charged += current.charged;
         all.paid += current.paid;
@@ -5050,14 +5069,14 @@ function printAnalytics() {
         '<div class="fee-summary-card">' + termLabel + ' outstanding<strong>' + formatKES(totals.balance) + '</strong></div>';
       const approvalPanel = document.getElementById('feeApprovalPanel');
       if (approvalPanel) {
-        const pending = feePaymentsCache.filter(p => p.status === 'pending');
+        const pending = feePaymentsCache.filter(p => p.status === 'pending' && !isFinanceExcludedClass(p.studentClass));
         approvalPanel.innerHTML = currentUser?.role === 'admin'
           ? '<section class="profile-section"><h3>Receipts awaiting approval (' + pending.length + ')</h3>' + (pending.length ? '<div class="table-container"><table><thead><tr><th>Student</th><th>Term</th><th>Amount</th><th>Proof</th><th>Received by</th><th>Review</th></tr></thead><tbody>' + pending.map(p => '<tr><td>' + escapeFeeText(p.studentName || p.studentId) + '</td><td>' + escapeFeeText(p.term || '-') + '</td><td>' + formatKES(p.amount) + '</td><td>' + escapeFeeText(p.proofType || '-') + ': ' + escapeFeeText(p.proofDetails || '-') + (p.openingTargetMetAtReceipt === false ? '<br><small>Below opening installment; review due ' + escapeFeeText(p.reviewDueAt ? new Date(p.reviewDueAt).toLocaleDateString() : 'within 3 weeks') + '</small>' : '') + '</td><td>' + escapeFeeText(p.receivedBy || '-') + '</td><td><button class="btn btn-success btn-sm" onclick="reviewFeePayment(\'' + escapeFeeText(p.id) + '\',true)">Approve</button> <button class="btn btn-sm" onclick="reviewFeePayment(\'' + escapeFeeText(p.id) + '\',false)">Reject</button></td></tr>').join('') + '</tbody></table></div>' : '<p>No receipts are awaiting approval.</p>') + '</section>'
           : '<p style="margin:10px 0;color:#805600;">Receipts count as received in balances while awaiting admin approval. Terms 1 and 2: 75% due on opening day, balance due on return from midterm. Term 3: full fees due on opening day. If the opening target is missed, the receipt requires approval; stated review period is 3 weeks (subject to change).</p>';
       }
 
       const byClass = new Map();
-      feeAccountsCache.forEach(account => {
+      eligibleAccounts.forEach(account => {
         const className = account.class || 'Unassigned class';
         const row = byClass.get(className) || { students: 0, charged: 0, paid: 0, balance: 0 };
         const current = totalsFor(account);
@@ -5091,6 +5110,7 @@ function printAnalytics() {
       if (!canManageFees()) { showToast('You do not have access to finance records', 'error'); return; }
       const account = feeAccountsCache.find(item => item.id === studentId || item.studentId === studentId);
       if (!account) { showToast('Fee account not found', 'error'); return; }
+      if (isFinanceExcludedClass(account.class)) { showToast('Form 3 is not included in finance records', 'error'); return; }
       const totals = feeTotals(account);
       const pageTerm = document.getElementById('feeTermFilter')?.value;
       const defaultTerm = FEE_TERMS.includes(pageTerm) ? pageTerm : 'Term 1';
@@ -5185,6 +5205,7 @@ function printAnalytics() {
         receivedBy: currentUser?.fullName || currentUser?.email || 'Finance Officer',
         studentId: account.studentId || account.id,
         studentName: account.studentName || '',
+        studentClass: account.class || '',
         admNo: account.admNo || '',
         status: 'pending'
       };
@@ -5225,8 +5246,9 @@ function printAnalytics() {
         status: student.status || '',
         updatedAt: serverTimestamp()
       };
+      const accountData = existing.exists() ? existing.data() : {};
+      Object.assign(fields, applyScheduledCharges(student, accountData));
       if (!existing.exists()) {
-        fields.feesCharged = 0;
         fields.payments = [];
       }
       await setDoc(accountRef, fields, { merge: true });
@@ -5239,25 +5261,30 @@ function printAnalytics() {
       if (!studentsCache.length) { showToast('Student records have not loaded yet', 'warning'); return; }
       try {
         const existing = await getDocs(collection(db, 'feeAccounts'));
-        const known = new Set(existing.docs.map(item => item.id));
+        const existingById = new Map(existing.docs.map(item => [item.id, item.data()]));
+        const known = new Set(existingById.keys());
         let created = 0;
+        let schedulesApplied = 0;
         for (const student of studentsCache) {
+          if (isFinanceExcludedClass(student.class)) continue;
+          const currentData = existingById.get(student.id) || {};
           const fields = {
             studentId: student.id,
             studentName: [student.firstName, student.lastName].filter(Boolean).join(' '),
             admNo: student.admNo || '',
             class: student.class || '',
             status: student.status || '',
+            ...applyScheduledCharges(student, currentData),
             updatedAt: serverTimestamp()
           };
           if (!known.has(student.id)) {
-            fields.feesCharged = 0;
             fields.payments = [];
             created++;
           }
           await setDoc(doc(db, 'feeAccounts', student.id), fields, { merge: true });
+          schedulesApplied++;
         }
-        showToast(created ? 'Fee accounts synced. ' + created + ' new accounts created with zero fees.' : 'Student fee account details refreshed.');
+        showToast('Fee accounts synced; scheduled charges applied for ' + schedulesApplied + ' eligible students.' + (created ? ' ' + created + ' accounts created.' : ''));
       } catch (error) { showToast('Could not sync fee accounts: ' + error.message, 'error'); }
     };
 
@@ -5584,17 +5611,23 @@ function printAnalytics() {
     // ============================================================
     function startListeners() {
       if (isTestMode) return;
-      if (currentUser?.role === 'finance' || ['admin','director','principal'].includes(currentUser?.role || '')) {
+      if (['admin','director','principal'].includes(currentUser?.role || '')) {
         unsubscribers.push(onSnapshot(collection(db, 'feePayments'), (snap) => {
           feePaymentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
           if (activeTab === 'fees') renderFees();
         }, (error) => showToast('Could not load fee receipts: ' + error.message, 'error')));
       }
       if (currentUser?.role === 'finance') {
-        unsubscribers.push(onSnapshot(collection(db, 'feeAccounts'), (snap) => {
+        const financeAccountsQuery = query(collection(db, 'feeAccounts'), where('class', 'not-in', ['Form 3 East', 'Form 3 West']));
+        unsubscribers.push(onSnapshot(financeAccountsQuery, (snap) => {
           feeAccountsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
           refreshCurrentView();
         }, (error) => showToast('Could not load fee records: ' + error.message, 'error')));
+        const financePaymentsQuery = query(collection(db, 'feePayments'), where('studentClass', 'not-in', ['Form 3 East', 'Form 3 West']));
+        unsubscribers.push(onSnapshot(financePaymentsQuery, (snap) => {
+          feePaymentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (activeTab === 'fees') renderFees();
+        }, (error) => showToast('Could not load fee receipts: ' + error.message, 'error')));
         return;
       }
 
