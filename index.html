@@ -533,14 +533,30 @@
               </div>
             </div>
             <p style="color:#666;">Student charges, payments, and outstanding balances in Kenyan shillings (KES).</p>
+            <div class="form-group" style="max-width:280px;margin-top:18px;">
+              <label for="feeTermFilter">View term</label>
+              <select id="feeTermFilter" onchange="renderFees()">
+                <option value="all">All Terms</option>
+                <option value="Term 1">Term 1</option>
+                <option value="Term 2">Term 2</option>
+                <option value="Term 3">Term 3</option>
+                <option value="unassigned">Unassigned / older entries</option>
+              </select>
+            </div>
             <div class="fee-summary-grid" id="feeSummary"></div>
-            <div class="form-group" style="max-width:360px;">
-              <label>Search by student or admission number</label>
-              <div class="search-box"><span class="search-icon">??</span><input type="text" id="feeSearch" placeholder="Search fees..." oninput="renderFees()"></div>
+            <h3 style="margin:22px 0 10px;">Totals by class</h3>
+            <div class="table-container">
+              <table><thead><tr><th>Class</th><th>Students</th><th>Fees charged</th><th>Paid</th><th>Balance</th></tr></thead>
+                <tbody id="feeClassTotalsBody"></tbody>
+              </table>
+            </div>
+            <div class="form-group" style="max-width:360px;margin-top:22px;">
+              <label for="feeSearch">Search a student</label>
+              <div class="search-box"><span class="search-icon">??</span><input type="text" id="feeSearch" placeholder="Name or admission number" oninput="renderFees()"></div>
             </div>
             <div class="table-container">
               <table id="feesTable">
-                <thead><tr><th>Adm No.</th><th>Student</th><th>Class</th><th>Fees Charged</th><th>Paid</th><th>Balance</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Adm No.</th><th>Student</th><th>Class</th><th>Fees Charged</th><th>Paid</th><th>Balance</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody id="feesTableBody"></tbody>
               </table>
             </div>
@@ -4954,11 +4970,32 @@ function printAnalytics() {
       return ['admin', 'director', 'principal', 'finance'].includes(currentUser?.role || '');
     }
 
+    const FEE_TERMS = ['Term 1', 'Term 2', 'Term 3'];
+
     function feeTotals(account) {
       const charged = Number(account?.feesCharged) || 0;
       const paid = (Array.isArray(account?.payments) ? account.payments : [])
         .reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
       return { charged, paid, balance: charged - paid };
+    }
+
+    function feeTermTotals(account, term) {
+      if (term === 'all') return feeTotals(account);
+      const hasBreakdown = account?.feesByTerm && typeof account.feesByTerm === 'object';
+      const charged = term === 'unassigned'
+        ? (hasBreakdown ? Number(account.unassignedFeesCharged) || 0 : Number(account.feesCharged) || 0)
+        : (hasBreakdown ? Number(account.feesByTerm[term]) || 0 : 0);
+      const payments = Array.isArray(account?.payments) ? account.payments : [];
+      const paid = payments.filter(payment => term === 'unassigned' ? !payment.term : payment.term === term)
+        .reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+      return { charged, paid, balance: charged - paid };
+    }
+
+    function feePaymentStatus(totals) {
+      if (totals.charged <= 0) return { label: 'No fees set', color: '#f1f3f5', text: '#555' };
+      if (totals.balance <= 0) return { label: 'Paid', color: '#d5f5e3', text: '#1a7a3a' };
+      if (totals.paid > 0) return { label: 'Part paid', color: '#fdebd0', text: '#a04000' };
+      return { label: 'Unpaid', color: '#fadbd8', text: '#922b21' };
     }
 
     function formatKES(amount) {
@@ -4972,25 +5009,46 @@ function printAnalytics() {
     window.renderFees = function() {
       const body = document.getElementById('feesTableBody');
       const summary = document.getElementById('feeSummary');
-      if (!body || !summary) return;
+      const classBody = document.getElementById('feeClassTotalsBody');
+      if (!body || !summary || !classBody) return;
       const search = (document.getElementById('feeSearch')?.value || '').trim().toLowerCase();
+      const term = document.getElementById('feeTermFilter')?.value || 'all';
+      const totalsFor = account => feeTermTotals(account, term);
       const filtered = feeAccountsCache.filter(account => {
         const haystack = [account.studentName, account.admNo, account.class].join(' ').toLowerCase();
         return !search || haystack.includes(search);
       });
       const totals = feeAccountsCache.reduce((all, account) => {
-        const current = feeTotals(account);
+        const current = totalsFor(account);
         all.charged += current.charged;
         all.paid += current.paid;
         all.balance += current.balance;
         return all;
       }, { charged: 0, paid: 0, balance: 0 });
+      const termLabel = term === 'all' ? 'All terms' : term === 'unassigned' ? 'Unassigned / older entries' : term;
       summary.innerHTML =
-        '<div class="fee-summary-card">Total fees charged<strong>' + formatKES(totals.charged) + '</strong></div>' +
-        '<div class="fee-summary-card">Total payments received<strong>' + formatKES(totals.paid) + '</strong></div>' +
-        '<div class="fee-summary-card">Total outstanding<strong>' + formatKES(totals.balance) + '</strong></div>';
+        '<div class="fee-summary-card">' + termLabel + ' fees charged<strong>' + formatKES(totals.charged) + '</strong></div>' +
+        '<div class="fee-summary-card">' + termLabel + ' payments received<strong>' + formatKES(totals.paid) + '</strong></div>' +
+        '<div class="fee-summary-card">' + termLabel + ' outstanding<strong>' + formatKES(totals.balance) + '</strong></div>';
+
+      const byClass = new Map();
+      feeAccountsCache.forEach(account => {
+        const className = account.class || 'Unassigned class';
+        const row = byClass.get(className) || { students: 0, charged: 0, paid: 0, balance: 0 };
+        const current = totalsFor(account);
+        row.students += 1;
+        row.charged += current.charged;
+        row.paid += current.paid;
+        row.balance += current.balance;
+        byClass.set(className, row);
+      });
+      classBody.innerHTML = Array.from(byClass.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([className, row]) =>
+        '<tr><td>' + escapeFeeText(className) + '</td><td>' + row.students + '</td><td>' + formatKES(row.charged) + '</td><td>' + formatKES(row.paid) + '</td><td><strong>' + formatKES(row.balance) + '</strong></td></tr>'
+      ).join('') || '<tr><td colspan="5" style="text-align:center;color:#999;padding:16px;">No fee accounts found.</td></tr>';
+
       body.innerHTML = filtered.map(account => {
-        const current = feeTotals(account);
+        const current = totalsFor(account);
+        const status = feePaymentStatus(current);
         return '<tr>' +
           '<td><strong>' + escapeFeeText(account.admNo || '-') + '</strong></td>' +
           '<td><button class="student-name-link" onclick="openFinanceAccount(\'' + escapeFeeText(account.id) + '\')">' + escapeFeeText(account.studentName || 'Unnamed student') + '</button></td>' +
@@ -4998,9 +5056,10 @@ function printAnalytics() {
           '<td>' + formatKES(current.charged) + '</td>' +
           '<td>' + formatKES(current.paid) + '</td>' +
           '<td><strong>' + formatKES(current.balance) + '</strong></td>' +
-          '<td><button class="btn btn-primary btn-sm" onclick="openFinanceAccount(\'' + escapeFeeText(account.id) + '\')">View / Update</button></td>' +
+          '<td><span style="display:inline-block;padding:4px 9px;border-radius:14px;background:' + status.color + ';color:' + status.text + ';font-size:0.85em;font-weight:600;">' + status.label + '</span></td>' +
+          '<td><button class="btn btn-primary btn-sm" onclick="openFinanceAccount(\'' + escapeFeeText(account.id) + '\')">View</button></td>' +
         '</tr>';
-      }).join('') || '<tr><td colspan="7" style="text-align:center;color:#999;padding:20px;">No fee accounts found. An administrator can sync the student accounts.</td></tr>';
+      }).join('') || '<tr><td colspan="8" style="text-align:center;color:#999;padding:20px;">No student fee accounts match your search.</td></tr>';
     };
 
     window.openFinanceAccount = function(studentId) {
@@ -5008,42 +5067,60 @@ function printAnalytics() {
       const account = feeAccountsCache.find(item => item.id === studentId || item.studentId === studentId);
       if (!account) { showToast('Fee account not found', 'error'); return; }
       const totals = feeTotals(account);
+      const pageTerm = document.getElementById('feeTermFilter')?.value;
+      const defaultTerm = FEE_TERMS.includes(pageTerm) ? pageTerm : 'Term 1';
+      const currentTermTotals = feeTermTotals(account, defaultTerm);
       const payments = (Array.isArray(account.payments) ? account.payments : []).slice().reverse();
       const history = payments.length ? payments.map(payment =>
         '<tr><td>' + escapeFeeText(payment.date ? new Date(payment.date).toLocaleDateString() : '-') + '</td>' +
-        '<td>' + formatKES(payment.amount) + '</td><td>' + escapeFeeText(payment.reference || '-') + '</td>' +
+        '<td>' + escapeFeeText(payment.term || 'Unassigned') + '</td><td>' + formatKES(payment.amount) + '</td><td>' + escapeFeeText(payment.reference || '-') + '</td>' +
         '<td>' + escapeFeeText(payment.recordedBy || '-') + '</td></tr>'
-      ).join('') : '<tr><td colspan="4" style="text-align:center;color:#999;padding:14px;">No payments recorded.</td></tr>';
+      ).join('') : '<tr><td colspan="5" style="text-align:center;color:#999;padding:14px;">No payments recorded.</td></tr>';
       const html =
         '<div class="profile-section"><h4>' + escapeFeeText(account.studentName || 'Student') + '</h4>' +
         '<div class="profile-grid"><div class="item"><strong>Admission No:</strong> ' + escapeFeeText(account.admNo || '-') + '</div>' +
         '<div class="item"><strong>Class:</strong> ' + escapeFeeText(account.class || '-') + '</div>' +
         '<div class="item"><strong>Fees charged:</strong> ' + formatKES(totals.charged) + '</div>' +
         '<div class="item"><strong>Paid:</strong> ' + formatKES(totals.paid) + '</div>' +
-        '<div class="item"><strong>Balance:</strong> <strong>' + formatKES(totals.balance) + '</strong></div></div></div>' +
-        '<div class="profile-section"><h4>Set total fees charged (KES)</h4>' +
-        '<div class="form-row"><div class="form-group"><label>Total fees for this student</label>' +
-        '<input type="number" min="0" step="0.01" id="feeChargeAmount" value="' + totals.charged + '"></div>' +
-        '<button class="btn btn-primary" style="align-self:end;margin-bottom:16px;" onclick="saveFeeCharges(\'' + escapeFeeText(account.id) + '\')">Save charges</button></div></div>' +
+        '<div class="item"><strong>Balance:</strong> <strong>' + formatKES(totals.balance) + '</strong></div></div>' +
+        '<p><strong>' + defaultTerm + ':</strong> Charged ' + formatKES(currentTermTotals.charged) + ' / Paid ' + formatKES(currentTermTotals.paid) + ' / Balance ' + formatKES(currentTermTotals.balance) + '</p></div>' +
+        '<div class="profile-section"><h4>Set fees for a term (KES)</h4>' +
+        '<div class="form-row"><div class="form-group"><label>Term</label><select id="feeChargeTerm">' + FEE_TERMS.map(term => '<option value="' + term + '" ' + (term === defaultTerm ? 'selected' : '') + '>' + term + '</option>').join('') + '</select></div>' +
+        '<div class="form-group"><label>Fees charged for selected term</label>' +
+        '<input type="number" min="0" step="0.01" id="feeChargeAmount" value="' + (account.feesByTerm ? Number(account.feesByTerm[defaultTerm]) || 0 : 0) + '"></div>' +
+        '<button class="btn btn-primary" style="align-self:end;margin-bottom:16px;" onclick="saveFeeCharges(\'' + escapeFeeText(account.id) + '\')">Save term charges</button></div>' +
+        '<p style="color:#777;font-size:0.85em;">Existing charges without a term remain in Unassigned / older entries.</p></div>' +
         '<div class="profile-section"><h4>Record a payment (KES)</h4>' +
-        '<div class="form-row"><div class="form-group"><label>Amount received</label><input type="number" min="0.01" step="0.01" id="feePaymentAmount" placeholder="e.g. 5000"></div>' +
+        '<div class="form-row"><div class="form-group"><label>Term</label><select id="feePaymentTerm">' + FEE_TERMS.map(term => '<option value="' + term + '" ' + (term === defaultTerm ? 'selected' : '') + '>' + term + '</option>').join('') + '</select></div>' +
+        '<div class="form-group"><label>Amount received</label><input type="number" min="0.01" step="0.01" id="feePaymentAmount" placeholder="e.g. 5000"></div>' +
         '<div class="form-group"><label>Receipt / reference number</label><input type="text" id="feePaymentReference" placeholder="Optional"></div></div>' +
         '<button class="btn btn-success" onclick="recordFeePayment(\'' + escapeFeeText(account.id) + '\')">Record payment</button></div>' +
-        '<div class="profile-section"><h4>Payment history</h4><div class="table-container"><table><thead><tr><th>Date</th><th>Amount</th><th>Receipt / Reference</th><th>Recorded By</th></tr></thead><tbody>' + history + '</tbody></table></div></div>';
+        '<div class="profile-section"><h4>Payment history</h4><div class="table-container"><table><thead><tr><th>Date</th><th>Term</th><th>Amount</th><th>Receipt / Reference</th><th>Recorded By</th></tr></thead><tbody>' + history + '</tbody></table></div></div>';
       openModal('School Fees: ' + (account.studentName || 'Student'), html);
     };
 
     window.saveFeeCharges = async function(studentId) {
       if (!canSetFeeCharges()) { showToast('You do not have permission to change fees', 'error'); return; }
       const amount = Number(document.getElementById('feeChargeAmount')?.value);
+      const term = document.getElementById('feeChargeTerm')?.value;
       if (!Number.isFinite(amount) || amount < 0) { showToast('Enter a valid fee amount', 'error'); return; }
+      if (!FEE_TERMS.includes(term)) { showToast('Choose a valid term', 'error'); return; }
       const account = feeAccountsCache.find(item => item.id === studentId);
       if (!account) { showToast('Fee account not found', 'error'); return; }
       try {
-        await updateDoc(doc(db, 'feeAccounts', studentId), { feesCharged: amount, updatedAt: serverTimestamp() });
+        const feesByTerm = account.feesByTerm && typeof account.feesByTerm === 'object' ? { ...account.feesByTerm } : {};
+        const unassignedFeesCharged = account.feesByTerm && typeof account.feesByTerm === 'object'
+          ? Number(account.unassignedFeesCharged) || 0
+          : Number(account.feesCharged) || 0;
+        feesByTerm[term] = amount;
+        const feesCharged = unassignedFeesCharged + Object.values(feesByTerm).reduce((sum, value) => sum + (Number(value) || 0), 0);
+        await updateDoc(doc(db, 'feeAccounts', studentId), { feesByTerm, unassignedFeesCharged, feesCharged, updatedAt: serverTimestamp() });
         const refreshed = await getDoc(doc(db, 'feeAccounts', studentId));
         if (refreshed.exists()) {
           feeAccountsCache = feeAccountsCache.map(item => item.id === studentId ? { id: studentId, ...refreshed.data() } : item);
+          const termFilter = document.getElementById('feeTermFilter');
+          if (termFilter) termFilter.value = term;
+          window.renderFees();
           window.openFinanceAccount(studentId);
         }
         showToast('Fee charges saved');
@@ -5057,8 +5134,11 @@ function printAnalytics() {
       const amount = Number(document.getElementById('feePaymentAmount')?.value);
       if (!Number.isFinite(amount) || amount <= 0) { showToast('Enter a valid payment amount', 'error'); return; }
       const reference = document.getElementById('feePaymentReference')?.value.trim() || '';
+      const term = document.getElementById('feePaymentTerm')?.value;
+      if (!FEE_TERMS.includes(term)) { showToast('Choose a valid term', 'error'); return; }
       const payment = {
         amount,
+        term,
         reference,
         date: new Date().toISOString(),
         recordedBy: currentUser?.fullName || currentUser?.email || 'Finance Officer'
@@ -5068,12 +5148,17 @@ function printAnalytics() {
         await runTransaction(db, async (transaction) => {
           const latest = await transaction.get(accountRef);
           if (!latest.exists()) throw new Error('Fee account not found');
-          if (amount > feeTotals(latest.data()).balance) throw new Error('Payment cannot exceed the current outstanding balance');
+          const selectedTermTotals = feeTermTotals(latest.data(), term);
+          if (selectedTermTotals.charged <= 0) throw new Error('Set the fees for this term before recording a payment');
+          if (amount > selectedTermTotals.balance) throw new Error("Payment cannot exceed this term's outstanding balance");
           transaction.update(accountRef, { payments: arrayUnion(payment), updatedAt: serverTimestamp() });
         });
         const refreshed = await getDoc(accountRef);
         if (refreshed.exists()) {
           feeAccountsCache = feeAccountsCache.map(item => item.id === studentId ? { id: studentId, ...refreshed.data() } : item);
+          const termFilter = document.getElementById('feeTermFilter');
+          if (termFilter) termFilter.value = term;
+          window.renderFees();
           window.openFinanceAccount(studentId);
         }
         showToast('Payment recorded');
