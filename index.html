@@ -552,11 +552,16 @@
                 <tbody id="feeClassTotalsBody"></tbody>
               </table>
             </div>
-            <div class="form-group" style="max-width:360px;margin-top:22px;">
-              <label for="feeSearch">Search a student</label>
-              <div class="search-box"><span class="search-icon">??</span><input type="text" id="feeSearch" placeholder="Name or admission number" oninput="renderFees()"></div>
-            </div>
-            <div class="table-container">
+            <section style="margin-top:24px;padding:20px;border:1px solid #e6edf2;border-radius:12px;background:#f8fbfd;">
+              <h3 style="margin:0 0 6px;">Find a student</h3>
+              <p style="margin:0 0 14px;color:#667788;font-size:0.9em;">Search by name or admission number to view their fee balance.</p>
+              <div class="form-group" style="max-width:520px;margin:0;">
+                <label for="feeSearch">Student name or admission number</label>
+                <div class="search-box"><span class="search-icon">⌕</span><input type="search" id="feeSearch" placeholder="Start typing a name or admission number" oninput="renderFees()" autocomplete="off"></div>
+              </div>
+              <p id="feeSearchResultCount" aria-live="polite" style="margin:12px 0 0;color:#667788;font-size:0.9em;"></p>
+            </section>
+            <div class="table-container" id="feeSearchResults" style="display:none;margin-top:14px;">
               <table id="feesTable">
                 <thead><tr><th>Adm No.</th><th>Student</th><th>Class</th><th>Fees Charged</th><th>Paid</th><th>Balance</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody id="feesTableBody"></tbody>
@@ -5206,6 +5211,8 @@ function printAnalytics() {
 
     window.renderFees = function() {
       const body = document.getElementById('feesTableBody');
+      const resultsContainer = document.getElementById('feeSearchResults');
+      const resultCount = document.getElementById('feeSearchResultCount');
       const summary = document.getElementById('feeSummary');
       const classBody = document.getElementById('feeClassTotalsBody');
       if (!body || !summary || !classBody) return;
@@ -5217,6 +5224,10 @@ function printAnalytics() {
         const haystack = [account.studentName, account.admNo, account.class].join(' ').toLowerCase();
         return !search || haystack.includes(search);
       });
+      if (resultsContainer) resultsContainer.style.display = search ? 'block' : 'none';
+      if (resultCount) resultCount.textContent = search
+        ? filtered.length + (filtered.length === 1 ? ' matching student' : ' matching students')
+        : '';
       const totals = eligibleAccounts.reduce((all, account) => {
         const current = totalsFor(account);
         all.charged += current.charged;
@@ -5252,7 +5263,7 @@ function printAnalytics() {
         '<tr><td>' + escapeFeeText(className) + '</td><td>' + row.students + '</td><td>' + formatKES(row.charged) + '</td><td>' + formatKES(row.paid) + '</td><td><strong>' + formatKES(row.balance) + '</strong></td></tr>'
       ).join('') || '<tr><td colspan="5" style="text-align:center;color:#999;padding:16px;">No fee accounts found.</td></tr>';
 
-      body.innerHTML = filtered.map(account => {
+      body.innerHTML = !search ? '' : filtered.map(account => {
         const current = totalsFor(account);
         const status = feePaymentStatus(current, account, term);
         return '<tr>' +
