@@ -5147,7 +5147,7 @@ function printAnalytics() {
     }
 
     function canSetFeeCharges() {
-      return ['admin', 'principal'].includes(currentUser?.role || '');
+      return currentUser?.role === 'admin';
     }
 
     const FEE_TERMS = ['Term 1', 'Term 2', 'Term 3'];

@@ -32,7 +32,7 @@ service cloud.firestore {
       return approved() && role() in ['admin', 'director', 'finance'];
     }
     function canEditFeeSetup() {
-      return approved() && role() in ['admin', 'principal'];
+      return approved() && role() == 'admin';
     }
     function canViewDiscipline() {
       return approved() && role() in ['admin', 'director', 'principal', 'deputy principal', 'deputy_principal', 'deputy-principal'];
