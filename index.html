@@ -71,6 +71,17 @@
     .login-box .register-link { margin-top: 10px; text-align: center; font-size: 0.85em; }
     .login-box .register-link a { color: var(--primary-light); text-decoration: none; font-weight: 600; cursor: pointer; }
     .login-box .register-link a:hover { text-decoration: underline; }
+    .login-role-title { margin: 20px 0 10px; text-align: center; color: #617286; font-size: .78em; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; }
+    .login-role-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .login-role-tab { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 10px 12px; border: 1px solid #dce7f0; border-radius: 999px; color: #1d4260; background: linear-gradient(135deg, #fff, #f2f8fc); box-shadow: 0 4px 12px rgba(26,82,118,.09); font-size: .9em; font-weight: 700; text-align: center; text-decoration: none; transition: transform .18s ease, box-shadow .18s ease, color .18s ease; }
+    .login-role-tab:hover, .login-role-tab:focus-visible { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(26,82,118,.18); color: #fff; outline: none; }
+    .login-role-tab.finance:hover, .login-role-tab.finance:focus-visible { background: linear-gradient(135deg,#b45309,#f59e0b); }
+    .login-role-tab.director:hover, .login-role-tab.director:focus-visible { background: linear-gradient(135deg,#6d28d9,#a78bfa); }
+    .login-role-tab.staff { color: #fff; border-color: transparent; background: linear-gradient(135deg,#145374,#2789b9); }
+    .login-role-tab.staff:hover, .login-role-tab.staff:focus-visible { background: linear-gradient(135deg,#0f405a,#1c729d); }
+    .login-role-tab.clinicians:hover, .login-role-tab.clinicians:focus-visible { background: linear-gradient(135deg,#047857,#34d399); }
+    .request-access-button { display: block; width: 100%; margin-top: 12px; padding: 10px 16px; border: 1px solid #c8d8e5; border-radius: 999px; color: #205a7c; background: #fff; font: inherit; font-size: .88em; font-weight: 700; cursor: pointer; transition: background .2s ease, color .2s ease, transform .2s ease; }
+    .request-access-button:hover, .request-access-button:focus-visible { color: #fff; background: #247da8; transform: translateY(-1px); outline: none; }
     .login-logo { display: flex; flex-direction: column; align-items: center; margin-bottom: 20px; }
     .login-logo img { max-height: 80px; width: auto; margin-bottom: 10px; }
     .login-logo .motto-text { font-size: 0.8em; color: var(--gray); letter-spacing: 2px; }
@@ -366,12 +377,14 @@
       </div>
       <button class="login-btn" id="loginBtn" onclick="handleLogin()">Sign In</button>
       <div class="login-error" id="loginError"></div>
-      <div class="register-link">Finance officer? <a href="finance-login.html">Sign in on the finance page</a></div>
-      <div class="register-link">Clinical Officer? <a href="clinic-login.html">Sign in on the clinic page</a></div>
-      <div class="register-link">Director? <a href="director-login.html">Sign in on the director page</a></div>
-      <div class="register-link">
-        Don't have an account? <a href="#" onclick="event.preventDefault(); showSignupModal();">Request Access</a>
-      </div>
+      <div class="login-role-title">Choose your sign-in</div>
+      <nav class="login-role-tabs" aria-label="Sign in by role">
+        <a class="login-role-tab finance" href="finance-login.html"><span aria-hidden="true">💰</span> Finance</a>
+        <a class="login-role-tab director" href="director-login.html"><span aria-hidden="true">🎓</span> Director</a>
+        <a class="login-role-tab staff" href="#loginEmail" onclick="document.getElementById('loginEmail').focus();"><span aria-hidden="true">👥</span> Staff</a>
+        <a class="login-role-tab clinicians" href="clinic-login.html"><span aria-hidden="true">🩺</span> Clinicians</a>
+      </nav>
+      <button type="button" class="request-access-button" onclick="showSignupModal()">＋ Request Access</button>
       <div class="login-footer">
         <p>Contact administrator for account access</p>
         <p style="font-size: 0.7em; margin-top: 4px;">All data syncs live across all devices</p>
