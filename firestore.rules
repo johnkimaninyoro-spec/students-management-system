@@ -81,7 +81,7 @@ service cloud.firestore {
     match /feeAccounts/{studentId} {
       allow read: if approved() && (
         role() in ['admin', 'director'] ||
-        (role() == 'finance' && resource.data.class is string &&
+        (role() == 'finance' &&
          resource.data.class != 'Form 3 East' && resource.data.class != 'Form 3 West')
       );
       allow create, update: if canEditFeeSetup() &&
