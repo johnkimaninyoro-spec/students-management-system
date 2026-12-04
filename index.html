@@ -27,6 +27,9 @@
       --radius: 12px;
       --transition: all 0.3s ease;
     }
+.student-name-link { background: none; border: 0; padding: 0; color: var(--primary-light); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.student-name-link:hover, .student-name-link:focus-visible { color: var(--primary-dark); text-decoration: underline; }
+
 /* ===== FILTER BADGE STYLES ===== */
 .filter-clear-btn {
   background: #e74c3c;
@@ -5719,7 +5722,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
       document.getElementById('studentTableBody').innerHTML = filtered.map(s => `
         <tr>
           <td><strong>${s.admNo || ''}</strong></td>
-          <td>${s.firstName || ''} ${s.lastName || ''}</td>
+          <td><button type="button" class="student-name-link" onclick="showStudentProfile('${s.id}')" aria-label="View ${s.firstName || ''} ${s.lastName || ''} profile">${s.firstName || ''} ${s.lastName || ''}</button></td>
           <td>${s.class || ''}</td>
           <td>${s.gender || '-'}</td>
           <td><span class="badge ${s.status === 'Boarder' ? 'badge-primary' : 'badge-warning'}">${s.status || '-'}</span></td>
@@ -5731,7 +5734,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
           <td>${s.parent || '-'}</td>
           <td>${s.photoUrl ? `<img src="${s.photoUrl}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;border:1px solid #ddd;">` : '📷'}</td>
           <td>
-            <button class="btn btn-view btn-sm" onclick="showStudentProfile('${s.id}')">📋 View</button>
+            
             ${canEditStudents ? `<button class="btn btn-primary btn-sm" onclick="showAddStudentModal('${s.id}')">Edit</button>` : ''}
             ${canDeleteStudents ? `<button class="btn btn-danger btn-sm" onclick="deleteStudent('${s.id}')">Del</button>` : ''}
           </td>
