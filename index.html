@@ -3783,28 +3783,74 @@ function renderWarnings() {
     function renderClinic() {
       const canEditClinic = canEdit('clinic');
       const canDeleteClinic = canDeleteSpecific('clinic');
+      const groups = new Map();
 
-      document.getElementById('clinicTableBody').innerHTML = clinicCache.map(c => {
-        const student = studentsCache.find(s => s.id === c.studentId);
-        const studentName = student ? `${student.firstName} ${student.lastName}` : 'Unknown';
+      const dateKey = value => {
+        if (value && typeof value.toDate === 'function') value = value.toDate();
+        if (value instanceof Date) return value.toISOString().slice(0, 10);
+        return String(value || '').slice(0, 10) || 'undated';
+      };
+      const escapeClinicText = value => String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+      const distinct = values => [...new Set(values.map(value => String(value ?? '').trim()).filter(value => value && value !== '-' && value !== 'None'))];
+      const sectionLines = (records, field) => {
+        const lines = [];
+        records.forEach(record => {
+          const value = String(record[field] ?? '').trim();
+          if (!value || value === '-') return;
+          const label = String(record.condition || 'Visit').trim();
+          const line = label && label !== '-' ? `${label}: ${value}` : value;
+          if (!lines.includes(line)) lines.push(line);
+        });
+        return lines;
+      };
+      const renderLines = lines => lines.length
+        ? lines.map(line => `<div>${escapeClinicText(line)}</div>`).join('')
+        : '-';
+
+      clinicCache.forEach(record => {
+        const day = dateKey(record.date);
+        const studentKey = record.studentId || `record-${record.id}`;
+        const key = `${studentKey}|${day}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(record);
+      });
+
+      const visits = [...groups.values()];
+      document.getElementById('clinicTableBody').innerHTML = visits.map(records => {
+        const first = records[0];
+        const student = studentsCache.find(s => s.id === first.studentId);
+        const studentName = student ? `${student.firstName || ''} ${student.lastName || ''}`.trim() : 'Unknown';
+        const caregivers = distinct(records.map(record => record.doctor));
+        const conditions = distinct(records.map(record => record.condition));
+        const followUps = records.filter(record => record.followUp === 'Yes');
+        const followUpDates = distinct(followUps.map(record => record.followUpDate ? formatDate(record.followUpDate) : ''));
+        const referrals = distinct(records.map(record => record.referredTo));
+        const timesBack = distinct(records.map(record => record.timeBack));
+        const actionButtons = records.map(record => {
+          const section = escapeClinicText(record.condition || 'Entry');
+          return `<div style="display:flex;gap:5px;align-items:center;margin:3px 0;"><span class="badge badge-info">${section}</span>${canEditClinic ? `<button class="btn btn-primary btn-sm" onclick="showAddClinicModal('${record.id}')">Edit</button>` : ''}${canDeleteClinic ? `<button class="btn btn-danger btn-sm" onclick="deleteClinic('${record.id}')">Del</button>` : ''}</div>`;
+        }).join('');
+
         return `
           <tr>
-            <td>${formatDate(c.date)}</td>
-            <td>${studentName}</td>
-            <td>${c.doctor || '-'}</td>
-            <td><span class="badge badge-info">${c.condition || '-'}</span></td>
-            <td>${c.complaint || '-'}</td>
-            <td>${c.diagnosis || '-'}</td>
-            <td>${c.medication || '-'}</td>
-            <td>${c.followUp === 'Yes' ? '📅 Yes' : '❌ No'}</td>
-            <td>${c.followUp === 'Yes' ? formatDate(c.followUpDate) : '-'}</td>
-            <td>${c.referredTo && c.referredTo !== 'None' ? c.referredTo : '-'}</td>
-            <td>${c.parentContacted ? '✅ Yes' : '❌ No'}</td>
-            <td>${c.timeBack || '-'}</td>
-            <td>
-              ${canEditClinic ? `<button class="btn btn-primary btn-sm" onclick="showAddClinicModal('${c.id}')">Edit</button>` : ''}
-              ${canDeleteClinic ? `<button class="btn btn-danger btn-sm" onclick="deleteClinic('${c.id}')">Del</button>` : ''}
-            </td>
+            <td>${formatDate(first.date)}</td>
+            <td>${escapeClinicText(studentName)}</td>
+            <td>${caregivers.length ? caregivers.map(escapeClinicText).join('<br>') : '-'}</td>
+            <td>${conditions.length ? conditions.map(condition => `<span class="badge badge-info" style="margin:2px;">${escapeClinicText(condition)}</span>`).join(' ') : '-'}</td>
+            <td>${renderLines(sectionLines(records, 'complaint'))}</td>
+            <td>${renderLines(sectionLines(records, 'diagnosis'))}</td>
+            <td>${renderLines(sectionLines(records, 'medication'))}</td>
+            <td>${followUps.length ? '📅 Yes' : '❌ No'}</td>
+            <td>${followUpDates.length ? followUpDates.map(escapeClinicText).join('<br>') : '-'}</td>
+            <td>${referrals.length ? referrals.map(escapeClinicText).join('<br>') : '-'}</td>
+            <td>${records.some(record => record.parentContacted === true || record.parentContacted === 'Yes') ? '✅ Yes' : '❌ No'}</td>
+            <td>${timesBack.length ? timesBack.map(escapeClinicText).join('<br>') : '-'}</td>
+            <td>${actionButtons || '-'}</td>
           </tr>
         `;
       }).join('') || '<tr><td colspan="13" style="text-align:center;color:#999;padding:20px;">No clinic visits found</td></tr>';
