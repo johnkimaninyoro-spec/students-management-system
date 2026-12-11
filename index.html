@@ -570,7 +570,7 @@
         <div class="nav-item" onclick="showTab('expulsions')" data-tab="expulsions"><span class="icon">❌</span> Expulsions</div>
 
         <div class="sidebar-section">🏥 Health</div>
-        <div class="nav-item" onclick="showTab('clinic')" data-tab="clinic"><span class="icon">🏥</span> Clinic Visits</div>
+        <div class="nav-item" onclick="showTab('clinic')" data-tab="clinic"><span class="icon">🏥</span> Clinic Patients</div>
 
         <div class="sidebar-section">⭐ Leadership</div>
         <div class="nav-item" onclick="showTab('prefects')" data-tab="prefects"><span class="icon">⭐</span> Prefect Roles</div>
@@ -902,7 +902,7 @@
         <div class="tab-content" id="tab-clinic">
           <div class="card">
             <div class="card-header">
-  <h2>🏥 Clinic Visits</h2>
+  <h2>🏥 Clinic Patients</h2>
   <div class="share-btn-group no-print">
     <button class="btn btn-print btn-sm" onclick="printTab('clinic')">🖨️ Print</button>
     <button class="btn btn-share btn-sm" onclick="shareTab('clinic')">📤 Share</button>
@@ -1798,7 +1798,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
               </table>
             </div>
           ` : `
-            <p style="color:#999;">No clinic visits recorded.</p>
+            <p style="color:#999;">No Clinic Patients recorded.</p>
           `}
         </div>
       `;
@@ -2159,7 +2159,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
           </div>
 
           <div class="section">
-            <h3>🏥 Clinic Visits (${studentClinic.length})</h3>
+            <h3>🏥 Clinic Patients (${studentClinic.length})</h3>
             ${studentClinic.length > 0 ? `
               <table>
                 <thead><tr><th>Date</th><th>Doctor</th><th>Condition</th><th>Diagnosis</th><th>Medication</th><th>Follow-Up</th></tr></thead>
@@ -2177,7 +2177,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
                 </tbody>
               </table>
             ` : `
-              <p style="color:#999;font-size:12px;">No clinic visits recorded.</p>
+              <p style="color:#999;font-size:12px;">No Clinic Patients recorded.</p>
             `}
           </div>
 
@@ -2976,7 +2976,7 @@ document.addEventListener('click', function(e) {
   const role = currentUser?.role || '';
   const clinicRoles = ['admin', 'nurse', 'doctor', 'hrio', 'principal', 'director', 'radiographer', 'clinician', 'labtech'];
   if (!clinicRoles.includes(role)) {
-    showToast('Only Admin, Doctors, Nurses, HRIO, Radiographers, and other clinicians can manage clinic visits', 'error');
+    showToast('Only Admin, Doctors, Nurses, HRIO, Radiographers, and other clinicians can manage Clinic Patients', 'error');
     return;
   }
   const visit = editId ? clinicCache.find(c => c.id === editId) : null;
@@ -3826,31 +3826,77 @@ function renderWarnings() {
     function renderClinic() {
       const canEditClinic = canEdit('clinic');
       const canDeleteClinic = canDeleteSpecific('clinic');
+      const groups = new Map();
 
-      document.getElementById('clinicTableBody').innerHTML = clinicCache.map(c => {
-        const student = studentsCache.find(s => s.id === c.studentId);
-        const studentName = student ? `${student.firstName} ${student.lastName}` : 'Unknown';
+      const dateKey = value => {
+        if (value && typeof value.toDate === 'function') value = value.toDate();
+        if (value instanceof Date) return value.toISOString().slice(0, 10);
+        return String(value || '').slice(0, 10) || 'undated';
+      };
+      const escapeClinicText = value => String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+      const distinct = values => [...new Set(values.map(value => String(value ?? '').trim()).filter(value => value && value !== '-' && value !== 'None'))];
+      const sectionLines = (records, field) => {
+        const lines = [];
+        records.forEach(record => {
+          const value = String(record[field] ?? '').trim();
+          if (!value || value === '-') return;
+          const label = String(record.condition || 'Visit').trim();
+          const line = label && label !== '-' ? `${label}: ${value}` : value;
+          if (!lines.includes(line)) lines.push(line);
+        });
+        return lines;
+      };
+      const renderLines = lines => lines.length
+        ? lines.map(line => `<div>${escapeClinicText(line)}</div>`).join('')
+        : '-';
+
+      clinicCache.forEach(record => {
+        const day = dateKey(record.date);
+        const studentKey = record.studentId || `record-${record.id}`;
+        const key = `${studentKey}|${day}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(record);
+      });
+
+      const visits = [...groups.values()];
+      document.getElementById('clinicTableBody').innerHTML = visits.map(records => {
+        const first = records[0];
+        const student = studentsCache.find(s => s.id === first.studentId);
+        const studentName = student ? `${student.firstName || ''} ${student.lastName || ''}`.trim() : 'Unknown';
+        const caregivers = distinct(records.map(record => record.doctor));
+        const conditions = distinct(records.map(record => record.condition));
+        const followUps = records.filter(record => record.followUp === 'Yes');
+        const followUpDates = distinct(followUps.map(record => record.followUpDate ? formatDate(record.followUpDate) : ''));
+        const referrals = distinct(records.map(record => record.referredTo));
+        const timesBack = distinct(records.map(record => record.timeBack));
+        const actionButtons = records.map(record => {
+          const section = escapeClinicText(record.condition || 'Entry');
+          return `<div style="display:flex;gap:5px;align-items:center;margin:3px 0;"><span class="badge badge-info">${section}</span>${canEditClinic ? `<button class="btn btn-primary btn-sm" onclick="showAddClinicModal('${record.id}')">Edit</button>` : ''}${canDeleteClinic ? `<button class="btn btn-danger btn-sm" onclick="deleteClinic('${record.id}')">Del</button>` : ''}</div>`;
+        }).join('');
+
         return `
           <tr>
-            <td>${formatDate(c.date)}</td>
-            <td>${studentName}</td>
-            <td>${c.doctor || '-'}</td>
-            <td><span class="badge badge-info">${c.condition || '-'}</span></td>
-            <td>${c.complaint || '-'}</td>
-            <td>${c.diagnosis || '-'}</td>
-            <td>${c.medication || '-'}</td>
-            <td>${c.followUp === 'Yes' ? '📅 Yes' : '❌ No'}</td>
-            <td>${c.followUp === 'Yes' ? formatDate(c.followUpDate) : '-'}</td>
-            <td>${c.referredTo && c.referredTo !== 'None' ? c.referredTo : '-'}</td>
-            <td>${c.parentContacted ? '✅ Yes' : '❌ No'}</td>
-            <td>${c.timeBack || '-'}</td>
-            <td>
-              ${canEditClinic ? `<button class="btn btn-primary btn-sm" onclick="showAddClinicModal('${c.id}')">Edit</button>` : ''}
-              ${canDeleteClinic ? `<button class="btn btn-danger btn-sm" onclick="deleteClinic('${c.id}')">Del</button>` : ''}
-            </td>
+            <td>${formatDate(first.date)}</td>
+            <td>${escapeClinicText(studentName)}</td>
+            <td>${caregivers.length ? caregivers.map(escapeClinicText).join('<br>') : '-'}</td>
+            <td>${conditions.length ? conditions.map(condition => `<span class="badge badge-info" style="margin:2px;">${escapeClinicText(condition)}</span>`).join(' ') : '-'}</td>
+            <td>${renderLines(sectionLines(records, 'complaint'))}</td>
+            <td>${renderLines(sectionLines(records, 'diagnosis'))}</td>
+            <td>${renderLines(sectionLines(records, 'medication'))}</td>
+            <td>${followUps.length ? '📅 Yes' : '❌ No'}</td>
+            <td>${followUpDates.length ? followUpDates.map(escapeClinicText).join('<br>') : '-'}</td>
+            <td>${referrals.length ? referrals.map(escapeClinicText).join('<br>') : '-'}</td>
+            <td>${records.some(record => record.parentContacted === true || record.parentContacted === 'Yes') ? '✅ Yes' : '❌ No'}</td>
+            <td>${timesBack.length ? timesBack.map(escapeClinicText).join('<br>') : '-'}</td>
+            <td>${actionButtons || '-'}</td>
           </tr>
         `;
-      }).join('') || '<tr><td colspan="13" style="text-align:center;color:#999;padding:20px;">No clinic visits found</td></tr>';
+      }).join('') || '<tr><td colspan="13" style="text-align:center;color:#999;padding:20px;">No Clinic Patients found</td></tr>';
     }
 function renderSuspensions() {
   const canEditSuspensions = canEdit('suspensions');
@@ -4523,7 +4569,7 @@ window.rejectRegistration = async function(registrationId) {
         'warnings': 'Warning Letters',
         'suspensions': 'Suspensions',
         'expulsions': 'Expulsions',
-        'clinic': 'Clinic Visits',
+        'clinic': 'Clinic Patients',
         'prefects': 'Prefect Roles',
         'teachers': 'Teacher Records',
         'teacherAttendance': 'Teachers Attendance',
@@ -6700,7 +6746,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#b91c1c,#fb7185);" onclick="showTab('warnings')"><span class="director-icon">⚖️</span><span class="director-value">${warningsCache.length + suspensionsCache.length + expulsionsCache.length}</span><span class="director-label">Disciplinary Cases</span><span class="director-detail">${warningsCache.length} warnings · ${suspensionsCache.length} suspensions · ${expulsionsCache.length} expulsions</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#047857,#34d399);" onclick="showTab('attendance')"><span class="director-icon">✅</span><span class="director-value">${presentToday}</span><span class="director-label">Attendance</span><span class="director-detail">Students present today</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#0e7490,#22d3ee);" onclick="showTab('teachers')"><span class="director-icon">👥</span><span class="director-value">${teachersCache.filter(t => t.status === 'Active').length}</span><span class="director-label">Staff</span><span class="director-detail">View staff records</span></button>
-          <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#7e22ce,#d946ef);" onclick="showTab('clinic')"><span class="director-icon">🏥</span><span class="director-value">${clinicCache.length}</span><span class="director-label">Clinic Visits</span><span class="director-detail">View clinic records</span></button>
+          <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#7e22ce,#d946ef);" onclick="showTab('clinic')"><span class="director-icon">🏥</span><span class="director-value">${new Set(clinicCache.map(r => r.studentId || r.studentName || r.student || "record-" + r.id)).size}</span><span class="director-label">Clinic Patients</span><span class="director-detail">View clinic records</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#1e40af,#818cf8);" onclick="showTab('grades')"><span class="director-icon">📚</span><span class="director-value">${gradeCount > 0 ? avgGrade + '%' : 'N/A'}</span><span class="director-label">Academics</span><span class="director-detail">${gradeCount} grade records · open grades</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#a16207,#facc15);" onclick="showTab('maintenance')"><span class="director-icon">🛠️</span><span class="director-value">${pendingMaintenance}</span><span class="director-label">Maintenance</span><span class="director-detail">Pending requests · open maintenance</span></button>
         `;
@@ -6716,7 +6762,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
         <div class="stat-card" style="border-top-color:#f39c12;" onclick="showTab('warnings')"><span class="stat-icon">⚠️</span><div class="stat-number">${warningsCache.length}</div><div class="stat-label">Warnings</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#e74c3c;" onclick="showTab('suspensions')"><span class="stat-icon">🚫</span><div class="stat-number">${suspensionsCache.length}</div><div class="stat-label">Suspensions</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#c0392b;" onclick="showTab('expulsions')"><span class="stat-icon">❌</span><div class="stat-number">${expulsionsCache.length}</div><div class="stat-label">Expulsions</div><div class="click-hint">Click to view</div></div>
-        <div class="stat-card" style="border-top-color:#8e44ad;" onclick="showTab('clinic')"><span class="stat-icon">🏥</span><div class="stat-number">${clinicCache.length}</div><div class="stat-label">Clinic Visits</div><div class="click-hint">Click to view</div></div>
+        <div class="stat-card" style="border-top-color:#8e44ad;" onclick="showTab('clinic')"><span class="stat-icon">🏥</span><div class="stat-number">${new Set(clinicCache.map(r => r.studentId || r.studentName || r.student || "record-" + r.id)).size}</div><div class="stat-label">Clinic Patients</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#f1c40f;" onclick="showTab('sponsorship')"><span class="stat-icon">💰</span><div class="stat-number">${sponsoredTotal}</div><div class="stat-label">Sponsored</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#9b59b6;" onclick="showTab('prefects')"><span class="stat-icon">⭐</span><div class="stat-number">${prefectCount}</div><div class="stat-label">Prefects</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#27ae60;" onclick="applyStudentFilter('status','Boarder','Boarders')"><span class="stat-icon">🏠</span><div class="stat-number">${boarders}</div><div class="stat-label">Boarders</div><div class="click-hint">Click to filter</div></div>
@@ -7379,7 +7425,7 @@ function generateClinicReportData(month, year, classFilter, conditionFilter) {
     'July', 'August', 'September', 'October', 'November', 'December'
   ];
   
-  // Filter clinic visits in the selected month
+  // Filter Clinic Patients in the selected month
   let visits = clinicCache.filter(c => {
     if (!c.date) return false;
     const visitDate = new Date(c.date);
@@ -7497,7 +7543,7 @@ window.generateMonthlyClinicReport = function() {
   const data = generateClinicReportData(month, year, classFilter, conditionFilter);
   
   if (data.totalVisits === 0) {
-    showToast('⚠️ No clinic visits found for the selected period', 'warning');
+    showToast('⚠️ No Clinic Patients found for the selected period', 'warning');
     return;
   }
   
@@ -7713,7 +7759,7 @@ window.downloadMonthlyClinicReport = function() {
   const data = generateClinicReportData(month, year, classFilter, conditionFilter);
   
   if (data.totalVisits === 0) {
-    showToast('⚠️ No clinic visits found for the selected period', 'warning');
+    showToast('⚠️ No Clinic Patients found for the selected period', 'warning');
     return;
   }
   
@@ -7743,7 +7789,7 @@ window.shareMonthlyClinicWhatsApp = function() {
   const data = generateClinicReportData(month, year, classFilter, conditionFilter);
   
   if (data.totalVisits === 0) {
-    showToast('⚠️ No clinic visits found for the selected period', 'warning');
+    showToast('⚠️ No Clinic Patients found for the selected period', 'warning');
     return;
   }
   
@@ -7811,7 +7857,7 @@ window.shareMonthlyClinicEmail = function() {
   const data = generateClinicReportData(month, year, classFilter, conditionFilter);
   
   if (data.totalVisits === 0) {
-    showToast('⚠️ No clinic visits found for the selected period', 'warning');
+    showToast('⚠️ No Clinic Patients found for the selected period', 'warning');
     return;
   }
   
@@ -7910,7 +7956,7 @@ window.printMonthlyClinicReport = function() {
   const data = generateClinicReportData(month, year, classFilter, conditionFilter);
   
   if (data.totalVisits === 0) {
-    showToast('⚠️ No clinic visits found for the selected period', 'warning');
+    showToast('⚠️ No Clinic Patients found for the selected period', 'warning');
     return;
   }
   
