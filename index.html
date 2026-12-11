@@ -229,11 +229,30 @@
     .director-summary-card .director-value { display: block; font-size: 25px; line-height: 1.2; font-weight: 750; overflow-wrap: anywhere; }
     .director-summary-card .director-label { display: block; margin-top: 5px; font-size: 14px; font-weight: 650; opacity: .96; }
     .director-summary-card .director-detail { display: block; margin-top: 7px; font-size: 12px; opacity: .86; }
+    .staff-dashboard-cards .stat-card { width:100%; min-height:148px; padding:20px; border:0; border-radius:16px; color:#fff; text-align:left; box-shadow:0 8px 20px rgba(21,45,70,.15); }
+    .staff-dashboard-cards .stat-card:nth-child(6n+1) { background:linear-gradient(135deg,#1d4ed8,#38bdf8); }
+    .staff-dashboard-cards .stat-card:nth-child(6n+2) { background:linear-gradient(135deg,#6d28d9,#a78bfa); }
+    .staff-dashboard-cards .stat-card:nth-child(6n+3) { background:linear-gradient(135deg,#c2410c,#fb923c); }
+    .staff-dashboard-cards .stat-card:nth-child(6n+4) { background:linear-gradient(135deg,#047857,#34d399); }
+    .staff-dashboard-cards .stat-card:nth-child(6n+5) { background:linear-gradient(135deg,#0e7490,#22d3ee); }
+    .staff-dashboard-cards .stat-card:nth-child(6n) { background:linear-gradient(135deg,#7e22ce,#d946ef); }
+    .staff-dashboard-cards .stat-card:hover { transform:translateY(-4px); box-shadow:0 12px 25px rgba(21,45,70,.22); }
+    .staff-dashboard-cards .stat-number { display:block; color:#fff; font-size:25px; line-height:1.2; font-weight:750; overflow-wrap:anywhere; }
+    .staff-dashboard-cards .stat-label { display:block; margin-top:5px; color:#fff; font-size:14px; font-weight:650; opacity:.96; }
+    .staff-dashboard-cards .stat-icon { display:block; margin-bottom:12px; font-size:28px; }
+    .staff-dashboard-cards .click-hint { display:block; margin-top:7px; color:#fff; font-size:12px; opacity:.86; }
+    .student-profile-tabs { display:flex; gap:8px; flex-wrap:wrap; margin:18px 0 14px; padding-bottom:10px; border-bottom:1px solid #e3ebf1; }
+    .student-profile-tab-button { border:1px solid #dce6ed; border-radius:999px; padding:9px 14px; color:#36536b; background:#f5f8fa; font-weight:650; cursor:pointer; }
+    .student-profile-tab-button.active { color:#fff; border-color:#177b8d; background:#177b8d; box-shadow:0 4px 12px rgba(23,123,141,.2); }
+    .student-profile-tab-panel { display:none; }
+    .student-profile-tab-panel.active { display:block; }
+    .sponsored-student-link { border:0; padding:0; color:#177b8d; background:transparent; font:inherit; font-weight:700; text-align:left; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+    .sponsored-student-link:hover { color:#125d6b; }
     .director-dashboard-shell { background: transparent; box-shadow: none; border-radius: 0; padding: 0; margin-bottom: 0; }
     .director-dashboard-shell .card-header { display: none; }
     .director-no-sidebar .sidebar, .director-no-sidebar .menu-toggle { display: none !important; }
     .director-no-sidebar .content-area { width: 100%; max-width: 100%; padding: 28px 32px; }
-    @media (max-width: 480px) { .director-summary-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; } .director-summary-card { min-height: 132px; padding: 14px; } .director-summary-card .director-value { font-size: 20px; } }
+    @media (max-width: 480px) { .director-summary-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; } .director-summary-card { min-height: 132px; padding: 14px; } .director-summary-card .director-value { font-size: 20px; } .staff-dashboard-cards .stat-card { min-height:132px; padding:14px; } .staff-dashboard-cards .stat-number { font-size:20px; } .student-profile-tab-button { padding:8px 11px; font-size:13px; } }
     .stat-card { background: var(--white); border-radius: 6px; padding: 8px 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); text-align: center; border-top: 3px solid var(--primary-light); cursor: pointer; transition: all 0.3s ease; position: relative; overflow: hidden; }
     .stat-card:hover { transform: translateY(-3px); box-shadow: 0 4px 15px rgba(0,0,0,0.15); }
     .stat-card .stat-number { font-size: 1.2em; font-weight: 700; color: var(--primary); line-height: 1.2; }
@@ -1600,6 +1619,13 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
             </div>
           </div>
 
+          <div class="student-profile-tabs" role="tablist" aria-label="Student records">
+            <button type="button" class="student-profile-tab-button active" role="tab" aria-selected="true" onclick="showStudentProfileTab('academics', this)">📚 Academics (${validGrades.length})</button>
+            ${canViewDiscipline() ? `<button type="button" class="student-profile-tab-button" role="tab" aria-selected="false" onclick="showStudentProfileTab('discipline', this)">⚖️ Discipline (${studentWarnings.length + studentSuspensions.length + studentExpulsions.length})</button>` : ''}
+            <button type="button" class="student-profile-tab-button" role="tab" aria-selected="false" onclick="showStudentProfileTab('attendance', this)">📋 Attendance (${studentAttendance.length})</button>
+            <button type="button" class="student-profile-tab-button" role="tab" aria-selected="false" onclick="showStudentProfileTab('clinic', this)">🏥 Clinic Visits (${studentClinic.length})</button>
+          </div>
+
           <div class="profile-section">
             <h4>👤 Personal Information</h4>
             <div class="profile-grid">
@@ -1657,7 +1683,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
       `;
 
       html += `
-        <div class="profile-section" style="border-left-color:#8e44ad;">
+        <div class="profile-section student-profile-tab-panel active" data-profile-panel="academics" style="border-left-color:#8e44ad;">
           <h4>📊 Academic Performance</h4>
           ${validGrades.length > 0 ? `
             <div class="profile-grid" style="margin-bottom:10px;">
@@ -1697,7 +1723,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
       `;
 
       html += `
-        <div class="profile-section" style="border-left-color:#f39c12;">
+        <div class="profile-section student-profile-tab-panel" data-profile-panel="attendance" style="border-left-color:#f39c12;">
           <h4>📋 Attendance Records (${studentAttendance.length})</h4>
           ${studentAttendance.length > 0 ? `
             <div style="max-height:150px;overflow-y:auto;">
@@ -1722,8 +1748,8 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
       `;
 
       const hasDiscipline = studentWarnings.length > 0 || studentSuspensions.length > 0 || studentExpulsions.length > 0;
-      html += `
-        <div class="profile-section" style="border-left-color:#e74c3c;">
+      if (canViewDiscipline()) html += `
+        <div class="profile-section student-profile-tab-panel" data-profile-panel="discipline" style="border-left-color:#e74c3c;">
           <h4>⚠️ Discipline Records</h4>
           ${hasDiscipline ? `
             ${studentWarnings.length > 0 ? `
@@ -1751,7 +1777,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
       `;
 
       html += `
-        <div class="profile-section" style="border-left-color:#2ecc71;">
+        <div class="profile-section student-profile-tab-panel" data-profile-panel="clinic" style="border-left-color:#2ecc71;">
           <h4>🏥 Clinic Visits (${studentClinic.length})</h4>
           ${studentClinic.length > 0 ? `
             <div style="max-height:150px;overflow-y:auto;">
@@ -1842,6 +1868,23 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
           });
         }
       }, 300);
+    };
+
+    window.showStudentProfileTab = function(panelName, button) {
+      if (panelName === 'discipline' && !canViewDiscipline()) {
+        showToast('You do not have access to discipline records', 'error');
+        return;
+      }
+      const content = document.getElementById('studentProfileContent');
+      if (!content) return;
+      content.querySelectorAll('.student-profile-tab-panel').forEach(panel => {
+        panel.classList.toggle('active', panel.dataset.profilePanel === panelName);
+      });
+      content.querySelectorAll('.student-profile-tab-button').forEach(tabButton => {
+        const active = tabButton === button;
+        tabButton.classList.toggle('active', active);
+        tabButton.setAttribute('aria-selected', String(active));
+      });
     };
 
     // Compact, term-based, one-page academic results sheet.
@@ -6057,7 +6100,7 @@ function printAnalytics() {
       document.getElementById('currentRoleBadge').textContent = (currentUser.role || '').toUpperCase();
       setupPermissions();
       startListeners();
-      showTab(currentUser.role === 'finance' ? 'fees' : CLINIC_PORTAL_ROLES.includes(currentUser.role) ? 'clinic' : 'dashboard');
+      showTab('dashboard');
       showToast(`Welcome, ${currentUser.fullName || currentUser.email}!`);
       return true;
     }
@@ -6276,8 +6319,8 @@ function printAnalytics() {
       document.getElementById('appContainer').classList.toggle('director-no-sidebar', role === 'director');
       document.getElementById('archiveClearRecordsBtn').style.display = isAdmin ? 'inline-flex' : 'none';
       if (CLINIC_PORTAL_ROLES.includes(role)) {
-        document.querySelectorAll('#sidebar .nav-item').forEach(item => { item.style.display = item.dataset.tab === 'clinic' ? 'flex' : 'none'; });
-        document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { section.style.display = section.textContent.includes('Health') ? '' : 'none'; });
+        document.querySelectorAll('#sidebar .nav-item').forEach(item => { item.style.display = ['dashboard', 'clinic'].includes(item.dataset.tab) ? 'flex' : 'none'; });
+        document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { section.style.display = section.textContent.includes('Health') || section.textContent.includes('Overview') ? '' : 'none'; });
         return;
       }
       document.querySelectorAll('#sidebar .nav-item:not(#usersNav):not(#auditNav):not(#registrationsNav):not(#feesNav)').forEach(item => { item.style.display = 'flex'; });
@@ -6296,8 +6339,8 @@ function printAnalytics() {
       document.getElementById('disciplineSection').style.display = canSeeDiscipline ? '' : 'none';
       DISCIPLINE_TABS.forEach(tab => { document.querySelector(`[data-tab="${tab}"]`).style.display = canSeeDiscipline ? 'flex' : 'none'; });
       if (isFinance) {
-        document.querySelectorAll('#sidebar .nav-item').forEach(item => { if (item.id !== 'feesNav') item.style.display = 'none'; });
-        document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { if (section.id !== 'financeSection') section.style.display = 'none'; });
+        document.querySelectorAll('#sidebar .nav-item').forEach(item => { if (item.id !== 'feesNav' && item.dataset.tab !== 'dashboard') item.style.display = 'none'; });
+        document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { if (section.id !== 'financeSection' && !section.textContent.includes('Overview')) section.style.display = 'none'; });
         document.getElementById('financeSection').style.display = 'block';
         document.getElementById('feesNav').style.display = 'flex';
       }
@@ -6488,13 +6531,13 @@ function printAnalytics() {
       const clinicOnly = CLINIC_PORTAL_ROLES.includes(role);
       const canAccessFees = ['admin', 'director', 'finance'].includes(role);
       const requestingDiscipline = DISCIPLINE_TABS.includes(tabName);
-      if (clinicOnly && tabName !== 'clinic') {
-        showToast('Clinical Officers can access Clinic Visits only', 'error');
+      if (clinicOnly && !['clinic', 'dashboard'].includes(tabName)) {
+        showToast('Clinical Officers can access the dashboard and Clinic Visits only', 'error');
         tabName = 'clinic';
       }
-      if ((financeOnly && tabName !== 'fees') || (tabName === 'fees' && !canAccessFees) || (requestingDiscipline && !canViewDiscipline())) {
+      if ((financeOnly && !['fees', 'dashboard'].includes(tabName)) || (tabName === 'fees' && !canAccessFees) || (requestingDiscipline && !canViewDiscipline())) {
         showToast('You do not have access to that section', 'error');
-        if (financeOnly && activeTab !== 'fees') window.showTab('fees');
+        if (financeOnly && !['fees', 'dashboard'].includes(tabName) && activeTab !== 'fees') window.showTab('fees');
         else if (!clinicOnly && tabName !== 'dashboard') window.showTab('dashboard');
         return;
       }
@@ -6625,23 +6668,31 @@ const filteredGrades = filterGradesByYear(gradesCache);
       const avgGrade = gradeCount > 0 ? Math.round(totalScore / gradeCount) : 0;
       const pendingMaintenance = maintenanceCache.filter(m => m.status === 'Pending').length;
       const dashboardStats = document.getElementById('dashboardStats');
-      const isDirectorDashboard = currentUser?.role === 'director';
+      const role = currentUser?.role || '';
+      const isDirectorDashboard = role === 'director';
+      const isFinanceDashboard = role === 'finance';
+      const isClinicDashboard = CLINIC_PORTAL_ROLES.includes(role);
+      const isScopedPortalDashboard = isFinanceDashboard || isClinicDashboard;
       const directorFees = feeAccountsCache.reduce((totals, account) => {
         const current = feeTotals(account);
         totals.charged += current.charged;
         totals.balance += current.balance;
         return totals;
       }, { charged: 0, balance: 0 });
-      dashboardStats.className = isDirectorDashboard ? 'director-summary-grid' : 'stats-grid';
+      dashboardStats.className = isDirectorDashboard || isScopedPortalDashboard ? 'director-summary-grid' : 'director-summary-grid staff-dashboard-cards';
       document.getElementById('dashboardMainStatsCard').classList.toggle('director-dashboard-shell', isDirectorDashboard);
-      document.getElementById('dashboardBoardingCard').style.display = isDirectorDashboard ? 'none' : '';
-      document.getElementById('dashboardStaffCard').style.display = isDirectorDashboard ? 'none' : '';
-      document.getElementById('dashboardCharts').style.display = isDirectorDashboard ? 'none' : '';
-      document.getElementById('dashboardYearFilter').closest('.form-row').style.display = isDirectorDashboard ? 'none' : '';
+      document.getElementById('dashboardBoardingCard').style.display = isDirectorDashboard || isScopedPortalDashboard ? 'none' : '';
+      document.getElementById('dashboardStaffCard').style.display = isDirectorDashboard || isScopedPortalDashboard ? 'none' : '';
+      document.getElementById('dashboardCharts').style.display = isDirectorDashboard || isScopedPortalDashboard ? 'none' : '';
+      document.getElementById('dashboardYearFilter').closest('.form-row').style.display = isDirectorDashboard || isScopedPortalDashboard ? 'none' : '';
       const dashboardHint = document.querySelector('#dashboardMainStatsCard .card-header span');
-      if (dashboardHint) dashboardHint.textContent = isDirectorDashboard ? 'Select a summary card to open that section' : 'Click any card to view filtered data';
+      if (dashboardHint) dashboardHint.textContent = isDirectorDashboard || isScopedPortalDashboard ? 'Select a card to open your section' : 'Select a card to open its section or filtered view';
 
-      if (isDirectorDashboard) {
+      if (isFinanceDashboard) {
+        dashboardStats.innerHTML = `<button class="director-summary-card" style="--director-card:linear-gradient(135deg,#1d4ed8,#38bdf8);" onclick="showTab('fees')"><span class="director-icon">💳</span><span class="director-value">${formatKES(directorFees.charged)}</span><span class="director-label">School Fees</span><span class="director-detail">${feeAccountsCache.length} student accounts · open fee records</span></button>`;
+      } else if (isClinicDashboard) {
+        dashboardStats.innerHTML = `<button class="director-summary-card" style="--director-card:linear-gradient(135deg,#7e22ce,#d946ef);" onclick="showTab('clinic')"><span class="director-icon">🏥</span><span class="director-value">${clinicCache.length}</span><span class="director-label">Clinic Visits</span><span class="director-detail">Open clinical records</span></button>`;
+      } else if (isDirectorDashboard) {
         dashboardStats.innerHTML = `
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#1d4ed8,#38bdf8);" onclick="showTab('fees')"><span class="director-icon">💳</span><span class="director-value">${formatKES(directorFees.charged)}</span><span class="director-label">Fees</span><span class="director-detail">Outstanding ${formatKES(directorFees.balance)}</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#6d28d9,#a78bfa);" onclick="showTab('students')"><span class="director-icon">🎓</span><span class="director-value">${total}</span><span class="director-label">Students</span><span class="director-detail">Open student records</span></button>
@@ -6660,6 +6711,8 @@ const filteredGrades = filterGradesByYear(gradesCache);
         <div class="stat-card" style="border-top-color:#e91e8c;" onclick="applyStudentFilter('gender','Female','Girls')"><span class="stat-icon">👧</span><div class="stat-number">${female}</div><div class="stat-label">Girls</div><div class="click-hint">Click to filter</div></div>
         <div class="stat-card" style="border-top-color:#27ae60;" onclick="showTab('attendance')"><span class="stat-icon">✅</span><div class="stat-number">${presentToday}</div><div class="stat-label">Present Today</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#2e86c1;" onclick="showTab('grades')"><span class="stat-icon">📊</span><div class="stat-number">${gradeCount > 0 ? avgGrade + '%' : 'N/A'}</div><div class="stat-label">Avg Grade</div><div class="click-hint">Click to view</div></div>
+        ${canManageFees() ? `<div class="stat-card" style="border-top-color:#1d4ed8;" onclick="showTab('fees')"><span class="stat-icon">💳</span><div class="stat-number">${formatKES(directorFees.balance)}</div><div class="stat-label">School Fees Balance</div><div class="click-hint">Click to view</div></div>` : ''}
+        <div class="stat-card" style="border-top-color:#0e7490;" onclick="showTab('teachers')"><span class="stat-icon">👥</span><div class="stat-number">${teachersCache.filter(t => t.status === 'Active').length}</div><div class="stat-label">Staff</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#f39c12;" onclick="showTab('warnings')"><span class="stat-icon">⚠️</span><div class="stat-number">${warningsCache.length}</div><div class="stat-label">Warnings</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#e74c3c;" onclick="showTab('suspensions')"><span class="stat-icon">🚫</span><div class="stat-number">${suspensionsCache.length}</div><div class="stat-label">Suspensions</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#c0392b;" onclick="showTab('expulsions')"><span class="stat-icon">❌</span><div class="stat-number">${expulsionsCache.length}</div><div class="stat-label">Expulsions</div><div class="click-hint">Click to view</div></div>
@@ -6936,7 +6989,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
       const sponsored = studentsCache.filter(s => s.sponsorshipType && s.sponsorshipType !== 'Self Sponsored');
       document.getElementById('sponsorshipTableBody').innerHTML = sponsored.map(s => `
         <tr>
-          <td><strong>${s.firstName} ${s.lastName}</strong></td>
+          <td><button type="button" class="sponsored-student-link" onclick="showStudentProfile(decodeURIComponent('${encodeURIComponent(s.id)}'))">${escapeFeeText(`${s.firstName || ''} ${s.lastName || ''}`.trim() || 'View student')}</button></td>
           <td>${s.class}</td>
           <td><span class="badge badge-info">${s.sponsorshipType}</span></td>
           <td>${s.sponsorName || '-'}</td>
