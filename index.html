@@ -5832,6 +5832,29 @@ function printAnalytics() {
       const paid = applied + credit;
       return { charged, paid, balance: charged - paid, openingBalance, currentCharge, currentPaid: applied };
     }
+    function feeTermBreakdownHtml(account, year, preview = null) {
+      const ledger = buildFeeLedger(account, year, preview);
+      const rows = FEE_TERMS.map(term => {
+        const entry = ledger.entries.find(e => e.year === year && e.term === term) || { charged: 0, remaining: 0 };
+        const covered = Math.round((entry.charged - entry.remaining) * 100) / 100;
+        const status = entry.charged <= 0 ? 'No fee set' : entry.remaining <= 0 ? 'Cleared' : covered > 0 ? 'Part paid' : 'Unpaid';
+        const color = status === 'Cleared' ? '#147345' : status === 'Part paid' ? '#946000' : '#667788';
+        return '<tr><td><strong>' + term + '</strong></td><td>' + formatKES(entry.charged) + '</td><td>' + formatKES(covered) +
+          '</td><td><strong>' + formatKES(entry.remaining) + '</strong></td><td style="color:' + color + ';font-weight:600;">' + status + '</td></tr>';
+      }).join('');
+      const yearEntries = ledger.entries.filter(e => e.year === year && FEE_TERMS.includes(e.term));
+      const charged = yearEntries.reduce((sum,e) => sum + e.charged, 0);
+      const remaining = yearEntries.reduce((sum,e) => sum + e.remaining, 0);
+      const totalRow = '<tr style="font-weight:700;background:#eef6f8;"><td>Year total</td><td>' + formatKES(charged) +
+        '</td><td>' + formatKES(charged - remaining) + '</td><td>' + formatKES(remaining) + '</td><td></td></tr>';
+      const earlier = ledger.entries.filter(e => e.year < year || (e.year === year && e.term === 'unassigned')).reduce((sum,e) => sum + e.remaining, 0);
+      const credit = ledger.snapshots.get(year + ':Term 3') || 0;
+      return '<div class="profile-section"><h4>Term breakdown · ' + year + '</h4>' +
+        '<div class="table-container"><table><thead><tr><th>Term</th><th>Fees charged</th><th>Covered</th><th>Remaining</th><th>Status</th></tr></thead><tbody>' + rows + totalRow + '</tbody></table></div>' +
+        (earlier > 0 ? '<p><strong>Earlier or unassigned arrears for ' + year + ':</strong> ' + formatKES(earlier) + '</p>' : '') +
+        (credit > 0 ? '<p><strong>Credit at year end:</strong> ' + formatKES(credit) + '</p>' : '') +
+        '<p style="color:#667788;font-size:0.9em;">Payments and carried credit cover the oldest fees first. Pending receipts count until rejected.</p></div>';
+    }
     function feeAllocationText(items, credit = 0) {
       const parts = (items || []).map(a => a.term + ' ' + a.year + ': ' + formatKES(a.amount));
       if (credit > 0) parts.push('Credit: ' + formatKES(credit));
@@ -5842,11 +5865,18 @@ function printAnalytics() {
       const account = feeAccountsCache.find(a => a.id === studentId);
       const amount = Number(document.getElementById('feePaymentAmount')?.value);
       const term = document.getElementById('feePaymentTerm')?.value;
-      if (!output || !account || !(amount > 0) || !FEE_TERMS.includes(term)) return;
+      const projected = document.getElementById('feeProjectedBreakdown');
+      if (!output || !account) return;
+      if (!(amount > 0) || !FEE_TERMS.includes(term)) {
+        output.textContent = 'Payments clear earlier arrears first.';
+        if (projected) projected.innerHTML = '';
+        return;
+      }
       const ledger = buildFeeLedger(account, feeViewYear(), { amount, term, feeYear: feeViewYear(), date: new Date().toISOString() });
       const items = ledger.allocations.get('preview') || [];
       const allocated = items.reduce((sum,a) => sum + a.amount, 0);
       output.textContent = 'Payment allocation: ' + (feeAllocationText(items, Math.max(0, Math.round((amount - allocated) * 100) / 100)) || 'No charges to allocate');
+      if (projected) projected.innerHTML = '<p><strong>Projected breakdown after this payment</strong></p>' + feeTermBreakdownHtml(account, feeViewYear(), { amount, term, feeYear: feeViewYear(), date: new Date().toISOString() });
     };
     function initializeFeeYears() {
       const select = document.getElementById('feeYearFilter');
@@ -5999,7 +6029,6 @@ function printAnalytics() {
       const pageTerm = document.getElementById('feeTermFilter')?.value;
       const selectedYear = feeViewYear();
       const defaultTerm = FEE_TERMS.includes(pageTerm) ? pageTerm : 'Term 1';
-      const currentTermTotals = feeTermTotals(account, defaultTerm);
       const payments = (Array.isArray(account.payments) ? account.payments : []).map((p,i) => ({...p, id:'legacy-' + i, status:'approved'}));
       const submittedPayments = feePaymentsCache.filter(p => p.studentId === (account.studentId || account.id));
       const allPayments = payments.concat(submittedPayments).sort((a,b) => String(b.date || b.receivedAt || '').localeCompare(String(a.date || a.receivedAt || '')));
@@ -6018,7 +6047,7 @@ function printAnalytics() {
         '<div class="item"><strong>Fees charged:</strong> ' + formatKES(totals.charged) + '</div>' +
         '<div class="item"><strong>Paid:</strong> ' + formatKES(totals.paid) + '</div>' +
         '<div class="item"><strong>Balance:</strong> <strong>' + formatKES(totals.balance) + '</strong></div></div>' +
-        '<p><strong>' + defaultTerm + ':</strong> Charged ' + formatKES(currentTermTotals.charged) + ' / Paid ' + formatKES(currentTermTotals.paid) + ' / Balance ' + formatKES(currentTermTotals.balance) + '</p><p>Earlier arrears remaining: ' + formatKES(currentTermTotals.openingBalance || 0) + '. Payments clear the oldest arrears first.</p></div>' +
+        '</div>' + feeTermBreakdownHtml(account, selectedYear) +
         (canSetFeeCharges() ? '<div class="profile-section"><h4>Set fees for a term (KES)</h4>' +
         '<p>Academic year: ' + selectedYear + '</p><div class="form-row"><div class="form-group"><label>Term</label><select id="feeChargeTerm" data-account="' + escapeFeeText(account.id) + '" onchange="updateFeeChargeAmount(this.dataset.account)">' + FEE_TERMS.map(term => '<option value="' + term + '" ' + (term === defaultTerm ? 'selected' : '') + '>' + term + '</option>').join('') + '</select></div>' +
         '<div class="form-group"><label>Fees charged for selected term</label>' +
@@ -6033,7 +6062,7 @@ function printAnalytics() {
         '<div class="form-group"><label>Proof type</label><select id="feePaymentProofType" onchange="updateFeeProofFields()"><option>Bank slip</option><option>Cheque</option><option>M-Pesa confirmation</option></select></div>' +
         '<div class="form-group" id="feeProofFileGroup"><label for="feePaymentProofFile">Scanned bank slip or cheque (attach now or later)</label><input type="file" id="feePaymentProofFile" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"></div>' +
         '<div class="form-group"><label id="feePaymentReferenceLabel" for="feePaymentReference">Reference (required)</label><input type="text" id="feePaymentReference" placeholder="Enter payment reference"></div></div>' +
-        '<p id="feeAllocationPreview" style="color:#326379;">Payments clear earlier arrears first.</p>' +
+        '<p id="feeAllocationPreview" style="color:#326379;">Payments clear earlier arrears first.</p><div id="feeProjectedBreakdown"></div>' +
         '<p>You may record a bank slip or cheque payment before attaching its scan, but an administrator cannot approve it until the scan is attached. M-Pesa requires its confirmation code.</p>' +
         '<button class="btn btn-success" onclick="recordFeePayment(\'' + escapeFeeText(account.id) + '\')">Record payment</button></div>' : '') +
         '<div class="profile-section"><h4>Payment history</h4><div class="table-container"><table><thead><tr><th>Date</th><th>Term</th><th>Amount</th><th>Receipt / Reference</th><th>Recorded By</th></tr></thead><tbody>' + history + '</tbody></table></div></div>';
