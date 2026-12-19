@@ -1,15 +1,25 @@
 {
-  "firestore": { "rules": "firestore.rules" },
+  "firestore": {
+    "rules": "firestore.rules"
+  },
   "hosting": {
     "site": "mara-christian-school",
-    "public": ".",
+    "public": ".hosting-public",
     "ignore": [
       "firebase.json",
       ".firebaserc",
       "**/.*",
       "**/node_modules/**",
       "firestore.rules",
-      "Final index.html"
+      "Final index.html",
+      "**/.*/**",
+      "**/.git/**",
+      "**/.firebase*/**",
+      "**/.gh*/**",
+      "**/*.log"
+    ],
+    "predeploy": [
+      "node prepare-hosting.cjs"
     ]
   }
 }
