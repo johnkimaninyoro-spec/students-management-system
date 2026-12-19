@@ -31,6 +31,9 @@
 .student-name-link:hover, .student-name-link:focus-visible { color: var(--primary-dark); text-decoration: underline; }
 .fee-summary-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin:16px 0; }
 .fee-summary-card { background:#f7f9fb; border:1px solid #e5eaf0; border-radius:8px; padding:14px; }
+.fee-credit { color:#147345 !important; }
+.fee-arrears { color:#b42318 !important; }
+.fee-clear { color:#526474 !important; }
 .fee-summary-card strong { display:block; font-size:1.2em; color:var(--primary); margin-top:5px; }
 
 /* ===== FILTER BADGE STYLES ===== */
@@ -1821,7 +1824,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
         html += '<div class="profile-section" style="border-left-color:#27ae60;"><h4>School Fees</h4>' +
           '<div class="profile-grid"><div class="item"><strong>Fees charged:</strong> ' + formatKES(balance.charged) + '</div>' +
           '<div class="item"><strong>Paid:</strong> ' + formatKES(balance.paid) + '</div>' +
-          '<div class="item"><strong>Balance:</strong> <strong>' + formatKES(balance.balance) + '</strong></div></div>' +
+          '<div class="item"><strong>Balance:</strong> <strong>' + feeBalanceHtml(balance.balance) + '</strong></div></div>' +
           (canManageFees() ? '<button class="btn btn-primary btn-sm" style="margin-top:10px;" onclick="openFinanceAccount(\'' + escapeFeeText(feeAccount.id) + '\')">Open fee account</button>' : '') + '</div>';
       } else {
         html += '<div class="profile-section" style="border-left-color:#27ae60;"><h4>School Fees</h4><p style="color:#777;">No fee account has been set up for this student yet.</p></div>';
@@ -5737,10 +5740,7 @@ function printAnalytics() {
       return unassigned + FEE_TERMS.reduce((sum, term) => sum + feeChargeForYear(account, year, term), 0);
     }
     function feeTotals(account) {
-      const years = Object.keys(account?.feesByYear || {}).map(Number);
-      const charged = feeYearCharges(account, feeBaseYear(account)) + years.filter(y => y !== feeBaseYear(account)).reduce((sum,y) => sum + feeYearCharges(account,y), 0);
-      const paid = approvedPayments(account, 'all');
-      return { charged, paid, balance: charged - paid };
+      return feeTermTotals(account, 'all', new Date().getFullYear());
     }
     // Allocate each receipt to the oldest outstanding charge first. Rebuilding from
     // receipts also reverses allocations automatically when an admin rejects one.
@@ -5792,8 +5792,11 @@ function printAnalytics() {
       }
       function receive(receipt) {
         let amount = round(Number(receipt.amount));
+        const receiptYear = period(receipt).year;
         for (const entry of entries) {
           if (amount <= 0) break;
+          // Unpaid charges stay in their academic year. Only unused credit rolls forward.
+          if (entry.year !== receiptYear) continue;
           const applied = Math.min(amount, entry.remaining);
           if (applied > 0) { apply(receipt, entry, applied); amount = round(amount - applied); }
         }
@@ -5813,8 +5816,8 @@ function printAnalytics() {
     }
     function feeTermTotals(account, term, year = feeViewYear()) {
       const ledger = buildFeeLedger(account, year);
-      const earlier = entry => entry.year < year || (entry.year === year &&
-        (entry.term === 'unassigned' || (term !== 'all' && FEE_TERMS.indexOf(entry.term) < FEE_TERMS.indexOf(term))));
+      const earlier = entry => entry.year === year &&
+        (entry.term === 'unassigned' || (term !== 'all' && FEE_TERMS.indexOf(entry.term) < FEE_TERMS.indexOf(term)));
       const selected = entry => entry.year === year && (term === 'all' ? true : entry.term === term);
       if (term === 'unassigned') {
         const entry = ledger.entries.find(e => e.year === year && e.term === term);
@@ -5838,7 +5841,7 @@ function printAnalytics() {
         const entry = ledger.entries.find(e => e.year === year && e.term === term) || { charged: 0, remaining: 0 };
         const covered = Math.round((entry.charged - entry.remaining) * 100) / 100;
         const status = entry.charged <= 0 ? 'No fee set' : entry.remaining <= 0 ? 'Cleared' : covered > 0 ? 'Part paid' : 'Unpaid';
-        const color = status === 'Cleared' ? '#147345' : status === 'Part paid' ? '#946000' : '#667788';
+        const color = status === 'Cleared' ? '#147345' : status === 'No fee set' ? '#667788' : '#b42318';
         return '<tr><td><strong>' + term + '</strong></td><td>' + formatKES(entry.charged) + '</td><td>' + formatKES(covered) +
           '</td><td><strong>' + formatKES(entry.remaining) + '</strong></td><td style="color:' + color + ';font-weight:600;">' + status + '</td></tr>';
       }).join('');
@@ -5847,13 +5850,15 @@ function printAnalytics() {
       const remaining = yearEntries.reduce((sum,e) => sum + e.remaining, 0);
       const totalRow = '<tr style="font-weight:700;background:#eef6f8;"><td>Year total</td><td>' + formatKES(charged) +
         '</td><td>' + formatKES(charged - remaining) + '</td><td>' + formatKES(remaining) + '</td><td></td></tr>';
-      const earlier = ledger.entries.filter(e => e.year < year || (e.year === year && e.term === 'unassigned')).reduce((sum,e) => sum + e.remaining, 0);
+      const earlier = ledger.entries.filter(e => e.year === year && e.term === 'unassigned').reduce((sum,e) => sum + e.remaining, 0);
+      const carriedCredit = ledger.snapshots.get((year - 1) + ':Term 3') || 0;
       const credit = ledger.snapshots.get(year + ':Term 3') || 0;
       return '<div class="profile-section"><h4>Term breakdown · ' + year + '</h4>' +
         '<div class="table-container"><table><thead><tr><th>Term</th><th>Fees charged</th><th>Covered</th><th>Remaining</th><th>Status</th></tr></thead><tbody>' + rows + totalRow + '</tbody></table></div>' +
-        (earlier > 0 ? '<p><strong>Earlier or unassigned arrears for ' + year + ':</strong> ' + formatKES(earlier) + '</p>' : '') +
-        (credit > 0 ? '<p><strong>Credit at year end:</strong> ' + formatKES(credit) + '</p>' : '') +
-        '<p style="color:#667788;font-size:0.9em;">Payments and carried credit cover the oldest fees first. Pending receipts count until rejected.</p></div>';
+        (earlier > 0 ? '<p class="fee-arrears"><strong>Unassigned arrears for ' + year + ':</strong> ' + formatKES(earlier) + '</p>' : '') +
+        (carriedCredit > 0 ? '<p class="fee-credit"><strong>Credit brought into ' + year + ':</strong> ' + formatKES(carriedCredit) + '</p>' : '') +
+        (credit > 0 ? '<p class="fee-credit"><strong>Credit carried to next year:</strong> ' + formatKES(credit) + '</p>' : '') +
+        '<p style="color:#667788;font-size:0.9em;">Credits carry into the next year. Unpaid balances stay in their original year. Pending receipts count until rejected.</p></div>';
     }
     function feeAllocationText(items, credit = 0) {
       const parts = (items || []).map(a => a.term + ' ' + a.year + ': ' + formatKES(a.amount));
@@ -5920,6 +5925,7 @@ function printAnalytics() {
       }
     }
     function feePaymentStatus(totals, account, term) {
+      if (totals.balance < 0) return { label: 'Credit', color: '#d5f5e3', text: '#147345' };
       if (totals.charged <= 0) return { label: 'No fees set', color: '#f1f3f5', text: '#555' };
       const pending = feePaymentsCache.some(p => feeReceiptYear(p, account) === feeViewYear() && p.studentId === (account?.studentId || account?.id) && p.status === 'pending' && (!term || term === 'all' || (term === 'unassigned' ? !p.term : p.term === term)));
       if (pending) return { label: 'Received · awaiting approval', color: '#fff3cd', text: '#805600' };
@@ -5932,6 +5938,11 @@ function printAnalytics() {
       return new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 2 }).format(Number(amount) || 0);
     }
 
+    function feeBalanceHtml(amount) {
+      const value = Number(amount) || 0;
+      const color = value < 0 ? 'fee-credit' : value > 0 ? 'fee-arrears' : 'fee-clear';
+      return '<span class="' + color + '">' + formatKES(value) + '</span>';
+    }
     function escapeFeeText(value) {
       return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     }
@@ -5973,13 +5984,16 @@ function printAnalytics() {
         all.charged += current.charged;
         all.paid += current.paid;
         all.balance += current.balance;
+        all.arrears += Math.max(0, current.balance);
+        all.credit += Math.max(0, -current.balance);
         return all;
-      }, { charged: 0, paid: 0, balance: 0 });
+      }, { charged: 0, paid: 0, balance: 0, arrears: 0, credit: 0 });
       const termLabel = term === 'all' ? 'All terms' : term === 'unassigned' ? 'Unassigned / older entries' : term;
       summary.innerHTML =
         '<div class="fee-summary-card">' + termLabel + ' fees charged<strong>' + formatKES(totals.charged) + '</strong></div>' +
-        '<div class="fee-summary-card">' + termLabel + ' payments received<strong>' + formatKES(totals.paid) + '</strong></div>' +
-        '<div class="fee-summary-card">' + termLabel + ' outstanding<strong>' + formatKES(totals.balance) + '</strong></div>';
+        '<div class="fee-summary-card">' + termLabel + ' fees covered<strong>' + formatKES(totals.paid) + '</strong></div>' +
+        '<div class="fee-summary-card">' + termLabel + ' arrears<strong class="fee-arrears">' + formatKES(totals.arrears) + '</strong></div>' +
+        '<div class="fee-summary-card">' + termLabel + ' credits<strong class="fee-credit">' + formatKES(totals.credit) + '</strong></div>';
       const approvalPanel = document.getElementById('feeApprovalPanel');
       if (approvalPanel) {
         const pending = feePaymentsCache.filter(p => p.status === 'pending' && !isFinanceExcludedClass(p.studentClass));
@@ -5991,16 +6005,18 @@ function printAnalytics() {
       const byClass = new Map();
       eligibleAccounts.forEach(account => {
         const className = account.class || 'Unassigned class';
-        const row = byClass.get(className) || { students: 0, charged: 0, paid: 0, balance: 0 };
+        const row = byClass.get(className) || { students: 0, charged: 0, paid: 0, balance: 0, arrears: 0, credit: 0 };
         const current = totalsFor(account);
         row.students += 1;
         row.charged += current.charged;
         row.paid += current.paid;
         row.balance += current.balance;
+        row.arrears += Math.max(0, current.balance);
+        row.credit += Math.max(0, -current.balance);
         byClass.set(className, row);
       });
       classBody.innerHTML = Array.from(byClass.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([className, row]) =>
-        '<tr><td><button type="button" class="student-name-link fee-class-link" data-class="' + escapeFeeText(className) + '">' + escapeFeeText(className) + '</button></td><td>' + row.students + '</td><td>' + formatKES(row.charged) + '</td><td>' + formatKES(row.paid) + '</td><td><strong>' + formatKES(row.balance) + '</strong></td></tr>'
+        '<tr><td><button type="button" class="student-name-link fee-class-link" data-class="' + escapeFeeText(className) + '">' + escapeFeeText(className) + '</button></td><td>' + row.students + '</td><td>' + formatKES(row.charged) + '</td><td>' + formatKES(row.paid) + '</td><td><strong>' + feeBalanceHtml(row.balance) + '</strong></td></tr>'
       ).join('') || '<tr><td colspan="5" style="text-align:center;color:#999;padding:16px;">' + (currentUser?.role === 'finance' ? 'No finance accounts are set up yet. Ask an administrator to sync student accounts.' : 'No fee accounts found. Use “Sync student accounts” to create finance records for enrolled students.') + '</td></tr>';
       classBody.querySelectorAll('.fee-class-link').forEach(button => button.onclick = () => selectFeeClass(button.dataset.class));
 
@@ -6013,7 +6029,7 @@ function printAnalytics() {
           '<td>' + escapeFeeText(account.class || '-') + '</td>' +
           '<td>' + formatKES(current.charged) + '</td>' +
           '<td>' + formatKES(current.paid) + '</td>' +
-          '<td><strong>' + formatKES(current.balance) + '</strong></td>' +
+          '<td><strong>' + feeBalanceHtml(current.balance) + '</strong></td>' +
           '<td><span style="display:inline-block;padding:4px 9px;border-radius:14px;background:' + status.color + ';color:' + status.text + ';font-size:0.85em;font-weight:600;">' + status.label + '</span></td>' +
           '<td><button class="btn btn-primary btn-sm" onclick="openFinanceAccount(\'' + escapeFeeText(account.id) + '\')">View</button></td>' +
         '</tr>';
@@ -6025,7 +6041,7 @@ function printAnalytics() {
       const account = feeAccountsCache.find(item => item.id === studentId || item.studentId === studentId);
       if (!account) { showToast('Fee account not found', 'error'); return; }
       if (isFinanceExcludedClass(account.class)) { showToast('Form 3 is not included in finance records', 'error'); return; }
-      const totals = feeTotals(account);
+      const totals = feeTermTotals(account, 'all', feeViewYear());
       const pageTerm = document.getElementById('feeTermFilter')?.value;
       const selectedYear = feeViewYear();
       const defaultTerm = FEE_TERMS.includes(pageTerm) ? pageTerm : 'Term 1';
