@@ -40,6 +40,22 @@ service cloud.firestore {
       return feePaymentHasReference(data) &&
         (data.proofType == 'M-Pesa confirmation' || feePaymentHasScan(data));
     }
+    function validMpesaCode(code) {
+      return code is string && code.matches('^[A-Z0-9]{6,32}$');
+    }
+    function hasMpesaReservation(data, paymentId) {
+      let path = /databases/$(database)/documents/mpesaCodes/$(data.proofDetails);
+      return validMpesaCode(data.proofDetails) && existsAfter(path) &&
+        get(/databases/$(database)/documents/mpesaRegistry/state).data.ready == true &&
+        getAfter(path).data.paymentId == paymentId;
+    }
+    function validMpesaReservation(code) {
+      let paymentPath = /databases/$(database)/documents/feePayments/$(request.resource.data.paymentId);
+      return validMpesaCode(code) && request.resource.data.code == code &&
+        request.resource.data.paymentId is string && existsAfter(paymentPath) &&
+        getAfter(paymentPath).data.proofType == 'M-Pesa confirmation' &&
+        getAfter(paymentPath).data.proofDetails.upper().matches('^ *' + code + ' *$');
+    }
     function isClinicPortalRole() {
       return role() in ['doctor', 'nurse', 'clinician', 'hrio', 'radiographer', 'labtech'];
     }
@@ -132,6 +148,7 @@ service cloud.firestore {
         request.resource.data.amount is number && request.resource.data.amount > 0 &&
         request.resource.data.term in ['Term 1', 'Term 2', 'Term 3'] &&
         feePaymentHasReference(request.resource.data) &&
+        (request.resource.data.proofType != 'M-Pesa confirmation' || hasMpesaReservation(request.resource.data, paymentId)) &&
         (feePaymentHasNoScan(request.resource.data) || feePaymentHasScan(request.resource.data)) &&
         request.resource.data.status == 'pending';
       allow update: if approved() && role() == 'finance' &&
@@ -146,6 +163,19 @@ service cloud.firestore {
         request.resource.data.status in ['approved', 'rejected'] &&
         (request.resource.data.status == 'rejected' || feePaymentHasProof(resource.data));
       allow delete: if role() == 'admin' && approved();
+    }
+
+    match /mpesaCodes/{code} {
+      allow get: if approved() && role() in ['admin', 'finance'];
+      allow create: if approved() && role() in ['admin', 'finance'] && validMpesaReservation(code) &&
+        (role() == 'admin' || !exists(/databases/$(database)/documents/feePayments/$(request.resource.data.paymentId)));
+      // Reservations remain even if a receipt is rejected or deleted.
+      allow update, delete, list: if false;
+    }
+    match /mpesaRegistry/{documentId} {
+      allow read: if approved() && role() in ['admin', 'finance'];
+      allow create, update: if approved() && role() == 'admin' && documentId == 'state';
+      allow delete: if false;
     }
 
     match /auditLog/{entryId} {
@@ -178,6 +208,8 @@ service cloud.firestore {
         collectionName != 'pendingRegistrations' &&
         collectionName != 'feeAccounts' &&
         collectionName != 'feePayments' &&
+        collectionName != 'mpesaCodes' &&
+        collectionName != 'mpesaRegistry' &&
         collectionName != 'auditLog' &&
         collectionName != 'warnings' &&
         collectionName != 'suspensions' &&
@@ -190,6 +222,8 @@ service cloud.firestore {
         collectionName != 'pendingRegistrations' &&
         collectionName != 'feeAccounts' &&
         collectionName != 'feePayments' &&
+        collectionName != 'mpesaCodes' &&
+        collectionName != 'mpesaRegistry' &&
         collectionName != 'auditLog' &&
         collectionName != 'warnings' &&
         collectionName != 'suspensions' &&
