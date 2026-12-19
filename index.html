@@ -738,6 +738,9 @@
               <p id="feeSearchResultCount" aria-live="polite" style="margin:12px 0 0;color:#667788;font-size:0.9em;"></p>
             </section>
             <div class="table-container" id="feeSearchResults" style="display:none;margin-top:14px;">
+              <div id="feeClassSelection" style="display:none;padding:12px;align-items:center;justify-content:space-between;gap:10px;">
+                <strong id="feeClassSelectionLabel"></strong><button type="button" class="btn btn-sm" onclick="selectFeeClass('')">Close class list</button>
+              </div>
               <table id="feesTable">
                 <thead><tr><th>Adm No.</th><th>Student</th><th>Class</th><th>Fees Charged</th><th>Paid</th><th>Balance</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody id="feesTableBody"></tbody>
@@ -5742,6 +5745,13 @@ function printAnalytics() {
       return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     }
 
+    let selectedFeeClass = '';
+    window.selectFeeClass = function(className) {
+      selectedFeeClass = selectedFeeClass === className ? '' : className;
+      document.getElementById('feeSearch').value = '';
+      renderFees();
+      if (selectedFeeClass) document.getElementById('feeSearchResults').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
     window.renderFees = function() {
       const body = document.getElementById('feesTableBody');
       const resultsContainer = document.getElementById('feeSearchResults');
@@ -5754,10 +5764,15 @@ function printAnalytics() {
       const totalsFor = account => feeTermTotals(account, term);
       const eligibleAccounts = feeAccountsCache.filter(account => account.active !== false && !isFinanceExcludedClass(account.class));
       const filtered = eligibleAccounts.filter(account => {
+        if (selectedFeeClass && (account.class || 'Unassigned class') !== selectedFeeClass) return false;
         const haystack = [account.studentName, account.admNo, account.class].join(' ').toLowerCase();
         return !search || haystack.includes(search);
       });
-      if (resultsContainer) resultsContainer.style.display = search ? 'block' : 'none';
+      if (resultsContainer) resultsContainer.style.display = search || selectedFeeClass ? 'block' : 'none';
+      const classSelection = document.getElementById('feeClassSelection');
+      if (classSelection) classSelection.style.display = selectedFeeClass ? 'flex' : 'none';
+      const classLabel = document.getElementById('feeClassSelectionLabel');
+      if (classLabel) classLabel.textContent = selectedFeeClass ? selectedFeeClass + ' · ' + filtered.length + ' students' : '';
       if (resultCount) resultCount.textContent = search
         ? filtered.length + (filtered.length === 1 ? ' matching student' : ' matching students')
         : '';
@@ -5793,10 +5808,11 @@ function printAnalytics() {
         byClass.set(className, row);
       });
       classBody.innerHTML = Array.from(byClass.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([className, row]) =>
-        '<tr><td>' + escapeFeeText(className) + '</td><td>' + row.students + '</td><td>' + formatKES(row.charged) + '</td><td>' + formatKES(row.paid) + '</td><td><strong>' + formatKES(row.balance) + '</strong></td></tr>'
+        '<tr><td><button type="button" class="student-name-link fee-class-link" data-class="' + escapeFeeText(className) + '">' + escapeFeeText(className) + '</button></td><td>' + row.students + '</td><td>' + formatKES(row.charged) + '</td><td>' + formatKES(row.paid) + '</td><td><strong>' + formatKES(row.balance) + '</strong></td></tr>'
       ).join('') || '<tr><td colspan="5" style="text-align:center;color:#999;padding:16px;">' + (currentUser?.role === 'finance' ? 'No finance accounts are set up yet. Ask an administrator to sync student accounts.' : 'No fee accounts found. Use “Sync student accounts” to create finance records for enrolled students.') + '</td></tr>';
+      classBody.querySelectorAll('.fee-class-link').forEach(button => button.onclick = () => selectFeeClass(button.dataset.class));
 
-      body.innerHTML = !search ? '' : filtered.map(account => {
+      body.innerHTML = !search && !selectedFeeClass ? '' : filtered.map(account => {
         const current = totalsFor(account);
         const status = feePaymentStatus(current, account, term);
         return '<tr>' +
