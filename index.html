@@ -714,7 +714,13 @@
             </div>
             <p style="color:#666;">Student charges, payments, and outstanding balances in Kenyan shillings (KES).</p>
             <div class="form-group" style="max-width:280px;margin-top:18px;">
-              <label for="feeYearFilter">Academic year</label><select id="feeYearFilter" onchange="renderFees()"></select><label for="feeTermFilter">View term</label>
+              <label for="feeYearFilter">Academic year</label><select id="feeYearFilter" onchange="renderFees()"></select>
+              <label for="feePeriodView">Summary view</label>
+              <select id="feePeriodView" onchange="setFeePeriodView(this.value)">
+                <option value="yearly">Yearly</option><option value="termly">Termly</option>
+              </select>
+              <div id="feeTermSelector" style="display:none;">
+                <label for="feeTermFilter">Select term</label>
               <select id="feeTermFilter" onchange="renderFees()">
                 <option value="all">All Terms</option>
                 <option value="Term 1">Term 1</option>
@@ -722,6 +728,7 @@
                 <option value="Term 3">Term 3</option>
                 <option value="unassigned">Unassigned / older entries</option>
               </select>
+              </div>
             </div>
             <p style="color:#667788;font-size:0.9em;">Term balances include unpaid fees and credits from earlier terms. Payments awaiting approval are included until rejected.</p>
             <div class="fee-summary-grid" id="feeSummary"></div>
@@ -5922,6 +5929,22 @@ function printAnalytics() {
       output.textContent = 'Payment allocation: ' + (feeAllocationText(items, Math.max(0, Math.round((amount - allocated) * 100) / 100)) || 'No charges to allocate');
       if (projected) projected.innerHTML = '<p><strong>Projected breakdown after this payment</strong></p>' + feeTermBreakdownHtml(account, feeViewYear(), { amount, term, feeYear: feeViewYear(), date: new Date().toISOString() });
     };
+    let lastSelectedFeeTerm = 'Term 1';
+    window.setFeePeriodView = function(view) {
+      const term = document.getElementById('feeTermFilter');
+      if (!term) return;
+      if (term.value !== 'all') lastSelectedFeeTerm = term.value;
+      term.value = view === 'termly' ? lastSelectedFeeTerm : 'all';
+      window.renderFees();
+    };
+    function syncFeePeriodView(term) {
+      const view = document.getElementById('feePeriodView');
+      const selector = document.getElementById('feeTermSelector');
+      if (term !== 'all') lastSelectedFeeTerm = term;
+      if (view) view.value = term === 'all' ? 'yearly' : 'termly';
+      if (selector) selector.style.display = term === 'all' ? 'none' : 'block';
+    }
+
     function initializeFeeYears() {
       const select = document.getElementById('feeYearFilter');
       if (!select || select.options.length) return;
@@ -6011,6 +6034,7 @@ function printAnalytics() {
       initializeFeeYears();
       const search = (document.getElementById('feeSearch')?.value || '').trim().toLowerCase();
       const term = document.getElementById('feeTermFilter')?.value || 'all';
+      syncFeePeriodView(term);
       const totalsFor = account => feeTermTotals(account, term, feeViewYear());
       const eligibleAccounts = feeAccountsCache.filter(account => account.active !== false && !isFinanceExcludedClass(account.class));
       const filtered = eligibleAccounts.filter(account => {
@@ -6038,7 +6062,7 @@ function printAnalytics() {
       const termLabel = term === 'all' ? 'All terms' : term === 'unassigned' ? 'Unassigned / older entries' : term;
       summary.innerHTML =
         '<div class="fee-summary-card">' + termLabel + ' fees charged<strong>' + formatKES(totals.charged) + '</strong></div>' +
-        '<div class="fee-summary-card">' + termLabel + ' fees covered<strong>' + formatKES(totals.paid) + '</strong></div>' +
+        '<div class="fee-summary-card">' + termLabel + ' fees paid<strong>' + formatKES(eligibleAccounts.reduce((sum, account) => sum + approvedPayments(account, term, feeViewYear()), 0)) + '</strong></div>' +
         '<div class="fee-summary-card">' + termLabel + ' arrears<strong class="fee-arrears">' + formatKES(totals.arrears) + '</strong></div>' +
         '<div class="fee-summary-card">' + termLabel + ' credits<strong class="fee-credit">' + (totals.credit > 0 ? formatFeeCredit(totals.credit) : formatKES(0)) + '</strong></div>';
       const approvalPanel = document.getElementById('feeApprovalPanel');
