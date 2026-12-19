@@ -6737,7 +6737,8 @@ const filteredGrades = filterGradesByYear(gradesCache);
       const isFinanceDashboard = role === 'finance';
       const isClinicDashboard = CLINIC_PORTAL_ROLES.includes(role);
       const isScopedPortalDashboard = isFinanceDashboard || isClinicDashboard;
-      const directorFees = feeAccountsCache.reduce((totals, account) => {
+      const currentFeeAccounts = feeAccountsCache.filter(account => account.active !== false && !isFinanceExcludedClass(account.class));
+      const directorFees = currentFeeAccounts.reduce((totals, account) => {
         const current = feeTotals(account);
         totals.charged += current.charged;
         totals.balance += current.balance;
@@ -6753,7 +6754,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
       if (dashboardHint) dashboardHint.textContent = isDirectorDashboard || isScopedPortalDashboard ? 'Select a card to open your section' : 'Select a card to open its section or filtered view';
 
       if (isFinanceDashboard) {
-        dashboardStats.innerHTML = `<button class="director-summary-card" style="--director-card:linear-gradient(135deg,#1d4ed8,#38bdf8);" onclick="showTab('fees')"><span class="director-icon">💳</span><span class="director-value">${formatKES(directorFees.charged)}</span><span class="director-label">School Fees</span><span class="director-detail">${feeAccountsCache.length} student accounts · open fee records</span></button>`;
+        dashboardStats.innerHTML = `<button class="director-summary-card" style="--director-card:linear-gradient(135deg,#1d4ed8,#38bdf8);" onclick="showTab('fees')"><span class="director-icon">💳</span><span class="director-value">${formatKES(directorFees.charged)}</span><span class="director-label">School Fees</span><span class="director-detail">${currentFeeAccounts.length} student accounts · open fee records</span></button>`;
       } else if (isClinicDashboard) {
         dashboardStats.innerHTML = `<button class="director-summary-card" style="--director-card:linear-gradient(135deg,#7e22ce,#d946ef);" onclick="showTab('clinic')"><span class="director-icon">🏥</span><span class="director-value">${clinicCache.length}</span><span class="director-label">Clinic Visits</span><span class="director-detail">Open clinical records</span></button>`;
       } else if (isDirectorDashboard) {
