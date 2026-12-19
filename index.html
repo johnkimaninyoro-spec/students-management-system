@@ -6039,6 +6039,30 @@ function printAnalytics() {
       await setDoc(accountRef, fields, { merge: true });
     }
 
+    let reconcilingFeeAccounts = false;
+    async function reconcileFormerStudentAccounts() {
+      if (currentUser?.role !== 'admin' || reconcilingFeeAccounts) return;
+      reconcilingFeeAccounts = true;
+      try {
+        const [students, accounts] = await Promise.all([
+          getDocs(collection(db, 'students')), getDocs(collection(db, 'feeAccounts'))
+        ]);
+        if (students.metadata.fromCache || accounts.metadata.fromCache || students.metadata.hasPendingWrites || accounts.metadata.hasPendingWrites) return;
+        const ids = new Set(students.docs.map(student => student.id));
+        for (const account of accounts.docs) {
+          const data = account.data();
+          const studentId = data.studentId || account.id;
+          if (data.active === false || ids.has(studentId)) continue;
+          const student = await getDoc(doc(db, 'students', studentId));
+          if (!student.exists() && !student.metadata.fromCache) {
+            await setDoc(doc(db, 'feeAccounts', account.id), { active: false, updatedAt: serverTimestamp() }, { merge: true });
+          }
+        }
+      } catch (error) {
+        showToast('Could not reconcile former student fee accounts: ' + error.message, 'error');
+      } finally { reconcilingFeeAccounts = false; }
+    }
+
     window.syncFeeAccountsFromStudents = async function() {
       if (currentUser?.role !== 'admin') {
         showToast('Only an administrator can sync student accounts', 'error'); return;
@@ -6465,6 +6489,7 @@ function printAnalytics() {
     // ============================================================
     function startListeners() {
       if (isTestMode) return;
+      if (currentUser?.role === 'admin') reconcileFormerStudentAccounts();
       if (['admin','director'].includes(currentUser?.role || '')) {
         unsubscribers.push(onSnapshot(collection(db, 'feePayments'), (snap) => {
           feePaymentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
