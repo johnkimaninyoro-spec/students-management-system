@@ -730,7 +730,7 @@
               </select>
               </div>
             </div>
-            <p style="color:#667788;font-size:0.9em;">Term balances include unpaid fees and credits from earlier terms. Payments awaiting approval are included until rejected.</p>
+            <p style="color:#667788;font-size:0.9em;">Term balances include unpaid fees and credits from earlier terms. Fees paid are capped at charges for each student. Excess payments appear under credits. Payments awaiting approval are included until rejected.</p>
             <div class="fee-summary-grid" id="feeSummary"></div>
             <div id="feeApprovalPanel"></div>
             <h3 style="margin:22px 0 10px;">Totals by class</h3>
@@ -6062,7 +6062,7 @@ function printAnalytics() {
       const termLabel = term === 'all' ? 'All terms' : term === 'unassigned' ? 'Unassigned / older entries' : term;
       summary.innerHTML =
         '<div class="fee-summary-card">' + termLabel + ' fees charged<strong>' + formatKES(totals.charged) + '</strong></div>' +
-        '<div class="fee-summary-card">' + termLabel + ' fees paid<strong>' + formatKES(eligibleAccounts.reduce((sum, account) => sum + approvedPayments(account, term, feeViewYear()), 0)) + '</strong></div>' +
+        '<div class="fee-summary-card">' + termLabel + ' fees paid<strong>' + formatKES(eligibleAccounts.reduce((sum, account) => { const charged = totalsFor(account).charged; return sum + Math.min(Math.max(0, charged), Math.max(0, approvedPayments(account, term, feeViewYear()))); }, 0)) + '</strong></div>' +
         '<div class="fee-summary-card">' + termLabel + ' arrears<strong class="fee-arrears">' + formatKES(totals.arrears) + '</strong></div>' +
         '<div class="fee-summary-card">' + termLabel + ' credits<strong class="fee-credit">' + (totals.credit > 0 ? formatFeeCredit(totals.credit) : formatKES(0)) + '</strong></div>';
       const approvalPanel = document.getElementById('feeApprovalPanel');
