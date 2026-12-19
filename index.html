@@ -2404,14 +2404,17 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
 };
 
     window.deleteStudent = async function(id) {
-      if (!canDeleteSpecific('students')) {
-        showToast('You do not have permission to delete students', 'error');
+      if (currentUser?.role !== 'admin') {
+        showToast('Ask an administrator to delete the student and fee account', 'error');
         return;
       }
-      if (!confirm('Delete this student permanently?')) return;
+      if (!confirm('Permanently delete this student and their fee account? Payment receipts will remain for review.')) return;
       try {
-        await deleteDoc(doc(db, 'students', id));
-        showToast('Student deleted');
+        const batch = writeBatch(db);
+        batch.delete(doc(db, 'students', id));
+        batch.delete(doc(db, 'feeAccounts', id));
+        await batch.commit();
+        showToast('Student and fee account deleted');
       } catch (err) { showToast('Error: ' + err.message, 'error'); }
     };
 
@@ -5749,7 +5752,7 @@ function printAnalytics() {
       const search = (document.getElementById('feeSearch')?.value || '').trim().toLowerCase();
       const term = document.getElementById('feeTermFilter')?.value || 'all';
       const totalsFor = account => feeTermTotals(account, term);
-      const eligibleAccounts = feeAccountsCache.filter(account => !isFinanceExcludedClass(account.class));
+      const eligibleAccounts = feeAccountsCache.filter(account => account.active !== false && !isFinanceExcludedClass(account.class));
       const filtered = eligibleAccounts.filter(account => {
         const haystack = [account.studentName, account.admNo, account.class].join(' ').toLowerCase();
         return !search || haystack.includes(search);
@@ -6021,6 +6024,7 @@ function printAnalytics() {
       const existing = await getDoc(accountRef);
       const fields = {
         studentId,
+        active: true,
         studentName: [student.firstName, student.lastName].filter(Boolean).join(' '),
         admNo: student.admNo || '',
         class: student.class || '',
@@ -6042,13 +6046,18 @@ function printAnalytics() {
       try {
         showToast('Loading student records…');
         const studentSnapshot = await getDocs(collection(db, 'students'));
+        if (studentSnapshot.metadata.fromCache) throw new Error('Connect to the server before syncing student accounts.');
         studentsCache = studentSnapshot.docs.map(item => ({ id: item.id, ...item.data() }));
-        if (!studentsCache.length) {
-          showToast('No student records were found to sync. Confirm the students are visible in Student Records.', 'warning');
-          return;
-        }
         const existing = await getDocs(collection(db, 'feeAccounts'));
         const existingById = new Map(existing.docs.map(item => [item.id, item.data()]));
+        const studentIds = new Set(studentsCache.map(student => student.id));
+        let archived = 0;
+        for (const item of existing.docs) {
+          if (!studentIds.has(item.data().studentId || item.id) && item.data().active !== false) {
+            await setDoc(doc(db, 'feeAccounts', item.id), { active: false, updatedAt: serverTimestamp() }, { merge: true });
+            archived++;
+          }
+        }
         const known = new Set(existingById.keys());
         let created = 0;
         let schedulesApplied = 0;
@@ -6058,6 +6067,7 @@ function printAnalytics() {
           const currentData = existingById.get(student.id) || {};
           const fields = {
             studentId: student.id,
+            active: true,
             studentName: [student.firstName, student.lastName].filter(Boolean).join(' '),
             admNo: student.admNo || '',
             class: student.class || '',
@@ -6074,7 +6084,7 @@ function printAnalytics() {
         }
         const refreshed = await getDocs(collection(db, 'feeAccounts'));
         feeAccountsCache = refreshed.docs.map(item => ({ id: item.id, ...item.data() }));
-        showToast('Finance sync complete: ' + schedulesApplied + ' eligible student accounts ready' + (created ? ', ' + created + ' newly created' : '') + (excluded ? ', ' + excluded + ' Form 3 records excluded' : '') + '.');
+        showToast('Finance sync complete: ' + schedulesApplied + ' eligible student accounts ready' + (created ? ', ' + created + ' newly created' : '') + (excluded ? ', ' + excluded + ' Form 3 records excluded' : '') + (archived ? ', ' + archived + ' former student accounts archived' : '') + '.');
         if (activeTab === 'fees') renderFees();
       } catch (error) { showToast('Could not sync fee accounts: ' + error.message, 'error'); }
     };
@@ -6932,7 +6942,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
       if (genderFilter) filtered = filtered.filter(s => s.gender === genderFilter);
 
       const canEditStudents = canEdit('students');
-      const canDeleteStudents = canDeleteSpecific('students');
+      const canDeleteStudents = currentUser?.role === 'admin';
 
       document.getElementById('studentTableBody').innerHTML = filtered.map(s => `
         <tr>
