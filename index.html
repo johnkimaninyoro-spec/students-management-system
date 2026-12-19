@@ -1980,7 +1980,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
         <div class="identity">${student.photoUrl ? `<img class="photo" src="${esc(student.photoUrl)}" alt="Student photo">` : `<div class="photo" style="display:grid;place-items:center;font-size:24pt;color:#1a5276">${esc((fullName||'S')[0])}</div>`}<div class="details"><div><b>Student:</b> ${esc(fullName)}</div><div><b>Admission No:</b> ${esc(student.admNo || '—')}</div><div><b>Class:</b> ${esc(student.class || '—')}</div><div><b>Gender:</b> ${esc(student.gender || '—')}</div><div><b>Boarding:</b> ${esc(student.boardingStatus || student.category || student.dorm || '—')}</div><div><b>Report date:</b> ${esc(new Date().toLocaleDateString('en-GB'))}</div></div></div>
         <div class="stats"><div class="stat"><b>${average === null ? '—' : average.toFixed(1)+'%'}</b>Student average</div><div class="stat"><b>${classAverage === null ? '—' : classAverage.toFixed(1)+'%'}</b>Class average</div><div class="stat"><b>${position < 0 ? '—' : `${position+1} / ${classAverages.length}`}</b>Class position</div><div class="stat"><b>${subjectRows.length}</b>Subjects graded</div></div>
         <section class="section"><h2>Academic Performance & Teacher Comments · ${isCBCStudent ? 'CBC achievement levels' : '8-4-4 letter grades'}</h2><table><thead><tr><th>Subject</th><th>Score</th><th>${isCBCStudent ? 'CBC Level' : '8-4-4 Grade'}</th><th>Teacher initials</th><th>Teacher comment</th></tr></thead><tbody>${gradeRows}</tbody></table></section>
-        <div class="columns"><section class="section"><h2>School Fees</h2><div class="section-body">Charged: <b>${fees ? formatKES(fees.charged) : 'Not set'}</b> &nbsp; Paid: <b>${fees ? formatKES(fees.paid) : '—'}</b><br>Balance: <b>${fees ? formatKES(fees.balance) : '—'}</b></div></section><section class="section"><h2>Disciplinary Records</h2><div class="section-body"><ul>${disciplineHtml}</ul></div></section></div>
+        <div class="columns"><section class="section"><h2>School Fees</h2><div class="section-body">Charged: <b>${fees ? formatKES(fees.charged) : 'Not set'}</b> &nbsp; Paid: <b>${fees ? formatKES(fees.paid) : '—'}</b><br>Balance: <b>${fees ? formatFeeBalance(fees.balance) : '—'}</b></div></section><section class="section"><h2>Disciplinary Records</h2><div class="section-body"><ul>${disciplineHtml}</ul></div></section></div>
         <section class="section"><h2>Clinic Records · latest ${clinic.length} of ${clinicCache.filter(r=>r.studentId===studentId).length}</h2><div class="section-body"><ul>${clinicHtml}</ul></div></section>
         <section class="section"><h2>Principal's Comment</h2><div class="section-body comment">${esc(principalComment)}</div></section>
         <div class="sign"><span>Principal: __________________________</span><span>Parent/Guardian: __________________________</span></div><div class="small" style="text-align:center;margin-top:5px">Confidential school report · Mara Christian High School</div></body></html>`);
@@ -5856,13 +5856,13 @@ function printAnalytics() {
       return '<div class="profile-section"><h4>Term breakdown · ' + year + '</h4>' +
         '<div class="table-container"><table><thead><tr><th>Term</th><th>Fees charged</th><th>Covered</th><th>Remaining</th><th>Status</th></tr></thead><tbody>' + rows + totalRow + '</tbody></table></div>' +
         (earlier > 0 ? '<p class="fee-arrears"><strong>Unassigned arrears for ' + year + ':</strong> ' + formatKES(earlier) + '</p>' : '') +
-        (carriedCredit > 0 ? '<p class="fee-credit"><strong>Credit brought into ' + year + ':</strong> ' + formatKES(carriedCredit) + '</p>' : '') +
-        (credit > 0 ? '<p class="fee-credit"><strong>Credit carried to next year:</strong> ' + formatKES(credit) + '</p>' : '') +
+        (carriedCredit > 0 ? '<p class="fee-credit"><strong>Credit brought into ' + year + ':</strong> ' + formatFeeCredit(carriedCredit) + '</p>' : '') +
+        (credit > 0 ? '<p class="fee-credit"><strong>Credit carried to next year:</strong> ' + formatFeeCredit(credit) + '</p>' : '') +
         '<p style="color:#667788;font-size:0.9em;">Credits carry into the next year. Unpaid balances stay in their original year. Pending receipts count until rejected.</p></div>';
     }
     function feeAllocationText(items, credit = 0) {
       const parts = (items || []).map(a => a.term + ' ' + a.year + ': ' + formatKES(a.amount));
-      if (credit > 0) parts.push('Credit: ' + formatKES(credit));
+      if (credit > 0) parts.push('Credit: ' + formatFeeCredit(credit));
       return parts.join(' · ');
     }
     window.previewFeeAllocation = function(studentId) {
@@ -5938,10 +5938,17 @@ function printAnalytics() {
       return new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 2 }).format(Number(amount) || 0);
     }
 
+    function formatFeeCredit(amount) {
+      return '+' + formatKES(Math.abs(Number(amount) || 0));
+    }
+    function formatFeeBalance(amount) {
+      const value = Number(amount) || 0;
+      return value < 0 ? formatFeeCredit(value) : formatKES(value);
+    }
     function feeBalanceHtml(amount) {
       const value = Number(amount) || 0;
       const color = value < 0 ? 'fee-credit' : value > 0 ? 'fee-arrears' : 'fee-clear';
-      return '<span class="' + color + '">' + formatKES(value) + '</span>';
+      return '<span class="' + color + '">' + formatFeeBalance(value) + '</span>';
     }
     function escapeFeeText(value) {
       return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -5993,7 +6000,7 @@ function printAnalytics() {
         '<div class="fee-summary-card">' + termLabel + ' fees charged<strong>' + formatKES(totals.charged) + '</strong></div>' +
         '<div class="fee-summary-card">' + termLabel + ' fees covered<strong>' + formatKES(totals.paid) + '</strong></div>' +
         '<div class="fee-summary-card">' + termLabel + ' arrears<strong class="fee-arrears">' + formatKES(totals.arrears) + '</strong></div>' +
-        '<div class="fee-summary-card">' + termLabel + ' credits<strong class="fee-credit">' + formatKES(totals.credit) + '</strong></div>';
+        '<div class="fee-summary-card">' + termLabel + ' credits<strong class="fee-credit">' + (totals.credit > 0 ? formatFeeCredit(totals.credit) : formatKES(0)) + '</strong></div>';
       const approvalPanel = document.getElementById('feeApprovalPanel');
       if (approvalPanel) {
         const pending = feePaymentsCache.filter(p => p.status === 'pending' && !isFinanceExcludedClass(p.studentClass));
@@ -6062,7 +6069,7 @@ function printAnalytics() {
         '<div class="item"><strong>Class:</strong> ' + escapeFeeText(account.class || '-') + '</div>' +
         '<div class="item"><strong>Fees charged:</strong> ' + formatKES(totals.charged) + '</div>' +
         '<div class="item"><strong>Paid:</strong> ' + formatKES(totals.paid) + '</div>' +
-        '<div class="item"><strong>Balance:</strong> <strong>' + formatKES(totals.balance) + '</strong></div></div>' +
+        '<div class="item"><strong>Balance:</strong> <strong>' + feeBalanceHtml(totals.balance) + '</strong></div></div>' +
         '</div>' + feeTermBreakdownHtml(account, selectedYear) +
         (canSetFeeCharges() ? '<div class="profile-section"><h4>Set fees for a term (KES)</h4>' +
         '<p>Academic year: ' + selectedYear + '</p><div class="form-row"><div class="form-group"><label>Term</label><select id="feeChargeTerm" data-account="' + escapeFeeText(account.id) + '" onchange="updateFeeChargeAmount(this.dataset.account)">' + FEE_TERMS.map(term => '<option value="' + term + '" ' + (term === defaultTerm ? 'selected' : '') + '>' + term + '</option>').join('') + '</select></div>' +
@@ -7047,7 +7054,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
         dashboardStats.innerHTML = `<button class="director-summary-card" style="--director-card:linear-gradient(135deg,#7e22ce,#d946ef);" onclick="showTab('clinic')"><span class="director-icon">🏥</span><span class="director-value">${clinicCache.length}</span><span class="director-label">Clinic Visits</span><span class="director-detail">Open clinical records</span></button>`;
       } else if (isDirectorDashboard) {
         dashboardStats.innerHTML = `
-          <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#1d4ed8,#38bdf8);" onclick="showTab('fees')"><span class="director-icon">💳</span><span class="director-value">${formatKES(directorFees.charged)}</span><span class="director-label">Fees</span><span class="director-detail">Outstanding ${formatKES(directorFees.balance)}</span></button>
+          <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#1d4ed8,#38bdf8);" onclick="showTab('fees')"><span class="director-icon">💳</span><span class="director-value">${formatKES(directorFees.charged)}</span><span class="director-label">Fees</span><span class="director-detail">Balance ${formatFeeBalance(directorFees.balance)}</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#6d28d9,#a78bfa);" onclick="showTab('students')"><span class="director-icon">🎓</span><span class="director-value">${total}</span><span class="director-label">Students</span><span class="director-detail">Open student records</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#c2410c,#fb923c);" onclick="showTab('sponsorship')"><span class="director-icon">🤝</span><span class="director-value">${sponsoredTotal}</span><span class="director-label">Sponsored Students</span><span class="director-detail">View sponsorships</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#b91c1c,#fb7185);" onclick="showTab('warnings')"><span class="director-icon">⚖️</span><span class="director-value">${warningsCache.length + suspensionsCache.length + expulsionsCache.length}</span><span class="director-label">Disciplinary Cases</span><span class="director-detail">${warningsCache.length} warnings · ${suspensionsCache.length} suspensions · ${expulsionsCache.length} expulsions</span></button>
@@ -7064,7 +7071,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
         <div class="stat-card" style="border-top-color:#e91e8c;" onclick="applyStudentFilter('gender','Female','Girls')"><span class="stat-icon">👧</span><div class="stat-number">${female}</div><div class="stat-label">Girls</div><div class="click-hint">Click to filter</div></div>
         <div class="stat-card" style="border-top-color:#27ae60;" onclick="showTab('attendance')"><span class="stat-icon">✅</span><div class="stat-number">${presentToday}</div><div class="stat-label">Present Today</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#2e86c1;" onclick="showTab('grades')"><span class="stat-icon">📊</span><div class="stat-number">${gradeCount > 0 ? avgGrade + '%' : 'N/A'}</div><div class="stat-label">Avg Grade</div><div class="click-hint">Click to view</div></div>
-        ${canManageFees() ? `<div class="stat-card" style="border-top-color:#1d4ed8;" onclick="showTab('fees')"><span class="stat-icon">💳</span><div class="stat-number">${formatKES(directorFees.balance)}</div><div class="stat-label">School Fees Balance</div><div class="click-hint">Click to view</div></div>` : ''}
+        ${canManageFees() ? `<div class="stat-card" style="border-top-color:#1d4ed8;" onclick="showTab('fees')"><span class="stat-icon">💳</span><div class="stat-number">${formatFeeBalance(directorFees.balance)}</div><div class="stat-label">School Fees Balance</div><div class="click-hint">Click to view</div></div>` : ''}
         <div class="stat-card" style="border-top-color:#0e7490;" onclick="showTab('teachers')"><span class="stat-icon">👥</span><div class="stat-number">${teachersCache.filter(t => t.status === 'Active').length}</div><div class="stat-label">Staff</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#f39c12;" onclick="showTab('warnings')"><span class="stat-icon">⚠️</span><div class="stat-number">${warningsCache.length}</div><div class="stat-label">Warnings</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#e74c3c;" onclick="showTab('suspensions')"><span class="stat-icon">🚫</span><div class="stat-number">${suspensionsCache.length}</div><div class="stat-label">Suspensions</div><div class="click-hint">Click to view</div></div>
