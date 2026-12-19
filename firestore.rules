@@ -81,6 +81,11 @@ service cloud.firestore {
         get(studentPath).data.class != 'Form 3 East' &&
         get(studentPath).data.class != 'Form 3 West';
     }
+    function financeCanReceiveForYear(studentId, year) {
+      let account = get(/databases/$(database)/documents/feeAccounts/$(studentId)).data;
+      let exemptFrom = account.get('feeExemptFromYear', 0);
+      return year is int && (exemptFrom == 0 || year < exemptFrom);
+    }
     function allowedRequestedRole(value) {
       return value in [
         'teacher', 'nurse', 'doctor', 'maintenance', 'finance',
@@ -145,6 +150,7 @@ service cloud.firestore {
       allow create: if approved() && role() == 'finance' &&
         request.resource.data.studentId is string &&
         financeEligibleStudent(request.resource.data.studentId) &&
+        financeCanReceiveForYear(request.resource.data.studentId, request.resource.data.get('feeYear', request.time.year())) &&
         request.resource.data.amount is number && request.resource.data.amount > 0 &&
         request.resource.data.term in ['Term 1', 'Term 2', 'Term 3'] &&
         feePaymentHasReference(request.resource.data) &&

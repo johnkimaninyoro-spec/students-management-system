@@ -697,7 +697,7 @@
               </div>
             </div>
             <div class="table-container">
-              <table id="sponsorshipTable"><thead><tr><th>Student</th><th>Class</th><th>Sponsor Type</th><th>Sponsor Name</th><th>Contact</th><th>Notes</th></tr></thead>
+              <table id="sponsorshipTable"><thead><tr><th>Student</th><th>Class</th><th>Sponsor Type</th><th>Sponsor Name</th><th>Contact</th></tr></thead>
               <tbody id="sponsorshipTableBody"></tbody></table>
             </div>
           </div>
@@ -1628,7 +1628,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
             </div>
             <div style="margin-left:auto;display:flex;gap:10px;flex-wrap:wrap;">
               ${student.isPrefect === 'Yes' ? `<span class="badge badge-gold">⭐ ${student.prefectRole || 'Prefect'}</span>` : ''}
-              ${student.sponsorshipType && student.sponsorshipType !== 'Self Sponsored' ? `<span class="badge badge-info">💰 ${student.sponsorshipType}</span>` : ''}
+              ${isExternallySponsored(student.sponsorshipType) ? `<span class="badge badge-info">💰 ${escapeFeeText(sponsorshipLabel(student.sponsorshipType))}</span>` : ''}
               <button class="btn btn-print btn-sm" onclick="printStudentProfile('${studentId}')">🖨️ Print Report</button>
               ${['admin','director'].includes(currentUser?.role || '') ? `<button class="btn btn-primary btn-sm" onclick="showStudentResultsOptions('${studentId}')">📄 Results Sheet</button>` : ''}
             </div>
@@ -1666,14 +1666,13 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
           </div>
           ` : ''}
 
-          ${student.sponsorshipType && student.sponsorshipType !== 'Self Sponsored' ? `
+          ${isExternallySponsored(student.sponsorshipType) ? `
           <div class="profile-section" style="border-left-color:#2ecc71;">
             <h4>💰 Sponsorship</h4>
             <div class="profile-grid">
-              <div class="item"><strong>Type:</strong> ${student.sponsorshipType}</div>
+              <div class="item"><strong>Type:</strong> ${escapeFeeText(sponsorshipLabel(student.sponsorshipType))}</div>
               <div class="item"><strong>Sponsor:</strong> ${student.sponsorName || 'N/A'}</div>
               <div class="item"><strong>Contact:</strong> ${student.sponsorContact || 'N/A'}</div>
-              <div class="item"><strong>Notes:</strong> ${student.sponsorNotes || 'N/A'}</div>
             </div>
           </div>
           ` : ''}
@@ -2088,7 +2087,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
               <div class="item"><strong>Location:</strong> ${student.location || 'N/A'}</div>
               <div class="item"><strong>DOB:</strong> ${student.dob ? formatDate(student.dob) : 'N/A'}</div>
               ${student.isPrefect === 'Yes' ? `<div class="item"><strong>Prefect:</strong> ${student.prefectRole || 'Yes'} (${student.prefectDepartment || 'N/A'})</div>` : ''}
-              ${student.sponsorshipType && student.sponsorshipType !== 'Self Sponsored' ? `<div class="item"><strong>Sponsorship:</strong> ${student.sponsorshipType}${student.sponsorName ? ' - ' + student.sponsorName : ''}</div>` : ''}
+              ${isExternallySponsored(student.sponsorshipType) ? `<div class="item"><strong>Sponsorship:</strong> ${escapeFeeText(sponsorshipLabel(student.sponsorshipType))}${student.sponsorName ? ' - ' + student.sponsorName : ''}</div>` : ''}
               ${student.parent ? `<div class="item"><strong>Parent:</strong> ${student.parent}${student.parentPhone ? ' (' + student.parentPhone + ')' : ''}</div>` : ''}
             </div>
           </div>
@@ -2268,10 +2267,11 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
           <div class="form-group"><label>Is Prefect?</label><select id="s_isPrefect"><option value="No" ${student?.isPrefect !== 'Yes' ? 'selected' : ''}>No</option><option value="Yes" ${student?.isPrefect === 'Yes' ? 'selected' : ''}>Yes</option></select></div>
           <div class="form-group"><label>Prefect Role</label><select id="s_prefectRole"><option value="">None</option>${PREFECT_ROLES.map(r => `<option value="${r}" ${student?.prefectRole === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
           <div class="form-group"><label>Prefect Department</label><select id="s_prefectDept"><option value="">None</option>${PREFECT_DEPARTMENTS.map(d => `<option value="${d}" ${student?.prefectDepartment === d ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
-          <div class="form-group"><label>Sponsorship Type</label><select id="s_sponsorshipType"><option value="Self Sponsored" ${student?.sponsorshipType === 'Self Sponsored' ? 'selected' : ''}>Self Sponsored</option><option value="Organization" ${student?.sponsorshipType === 'Organization' ? 'selected' : ''}>Organization</option><option value="Government" ${student?.sponsorshipType === 'Government' ? 'selected' : ''}>Government</option><option value="NGO" ${student?.sponsorshipType === 'NGO' ? 'selected' : ''}>NGO</option><option value="Other" ${student?.sponsorshipType === 'Other' ? 'selected' : ''}>Other</option></select></div>
-          <div class="form-group"><label>Sponsor Name</label><input type="text" id="s_sponsorName" value="${student?.sponsorName || ''}" placeholder="e.g., The Smith Foundation"></div>
-          <div class="form-group"><label>Sponsor Contact</label><input type="text" id="s_sponsorContact" value="${student?.sponsorContact || ''}" placeholder="Phone or Email"></div>
-          <div class="form-group"><label>Sponsor Notes</label><input type="text" id="s_sponsorNotes" value="${student?.sponsorNotes || ''}" placeholder="e.g., Full scholarship"></div>
+          <div class="form-group"><label>Sponsorship Type</label><select id="s_sponsorshipType" onchange="toggleSponsorDetails(this, 'studentSponsorDetails')">${['Parent Sponsored', 'SUM Sponsored', 'Organization', 'Government', 'NGO', 'Other'].map(type => `<option value="${type}" ${sponsorshipLabel(student?.sponsorshipType) === type ? 'selected' : ''}>${type}</option>`).join('')}</select></div>
+          <div id="studentSponsorDetails" style="display:${isExternallySponsored(student?.sponsorshipType) ? 'contents' : 'none'};">
+            <div class="form-group"><label>Sponsor Name</label><input type="text" id="s_sponsorName" value="${escapeFeeText(isExternallySponsored(student?.sponsorshipType) ? student?.sponsorName || '' : '')}" placeholder="e.g., The Smith Foundation"></div>
+            <div class="form-group"><label>Sponsor Contact</label><input type="text" id="s_sponsorContact" value="${escapeFeeText(isExternallySponsored(student?.sponsorshipType) ? student?.sponsorContact || '' : '')}" placeholder="Phone or Email"></div>
+          </div>
           <div class="form-group"><label>Parent/Guardian Name</label><input type="text" id="s_parent" value="${student?.parent || ''}"></div>
           <div class="form-group"><label>Parent Phone</label><input type="text" id="s_parentPhone" value="${student?.parentPhone || ''}"></div>
           <div class="form-group"><label>Parent Email</label><input type="email" id="s_parentEmail" value="${student?.parentEmail || ''}"></div>
@@ -2380,9 +2380,8 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
     prefectRole: prefectRole,
     prefectDepartment: prefectDepartment,
     sponsorshipType: document.getElementById('s_sponsorshipType').value,
-    sponsorName: document.getElementById('s_sponsorName').value,
-    sponsorContact: document.getElementById('s_sponsorContact').value,
-    sponsorNotes: document.getElementById('s_sponsorNotes').value,
+    sponsorName: isExternallySponsored(document.getElementById('s_sponsorshipType').value) ? document.getElementById('s_sponsorName').value.trim() : '',
+    sponsorContact: isExternallySponsored(document.getElementById('s_sponsorshipType').value) ? document.getElementById('s_sponsorContact').value.trim() : '',
     parent: document.getElementById('s_parent').value,
     parentPhone: document.getElementById('s_parentPhone').value,
     parentEmail: document.getElementById('s_parentEmail').value,
@@ -4617,7 +4616,7 @@ window.rejectRegistration = async function(registrationId) {
 
   const data = {
     'students': { rows: studentsCache, columns: ['Adm No.', 'Name', 'Class', 'Gender', 'Status', 'Dorm', 'Sponsorship', 'Prefect'] },
-    'sponsorship': { rows: studentsCache.filter(s => s.sponsorshipType && s.sponsorshipType !== 'Self Sponsored'), columns: ['Student', 'Class', 'Sponsor Type', 'Sponsor Name', 'Contact'] },
+    'sponsorship': { rows: studentsCache.filter(s => isExternallySponsored(s.sponsorshipType)), columns: ['Student', 'Class', 'Sponsor Type', 'Sponsor Name', 'Contact'] },
     'grades': { rows: gradesRows, columns: ['Student', 'Class', 'Subject', 'Term', 'Exam Type', 'Test 1', 'Test 2', 'Test 3', 'Final', 'Total', 'Grade'] },
     'attendance': { rows: attendanceCache, columns: ['Date', 'Student', 'Class', 'Status', 'Reason'] },
     'warnings': { rows: warningsCache, columns: ['Date', 'Student', 'Reason', 'Issued By'] },
@@ -5604,7 +5603,7 @@ function printAnalytics() {
     // SPONSORSHIP EDIT
     // ============================================================
     window.showEditSponsorshipModal = function() {
-      const sponsored = studentsCache.filter(s => s.sponsorshipType && s.sponsorshipType !== 'Self Sponsored');
+      const sponsored = studentsCache;
       if (!sponsored.length) {
         showToast('No sponsored students to edit', 'warning');
         return;
@@ -5621,11 +5620,11 @@ function printAnalytics() {
         </div>
         <div id="sponsorEditForm" style="display:none;">
           <div class="form-grid">
-            <div class="form-group"><label>Sponsor Type</label><select id="sp_editType"><option value="Organization">Organization</option><option value="Government">Government</option><option value="NGO">NGO</option><option value="Other">Other</option></select></div>
-            <div class="form-group"><label>Sponsor Name</label><input type="text" id="sp_editName" placeholder="Sponsor name"></div>
+            <div class="form-group"><label>Sponsor Type</label><select id="sp_editType" onchange="toggleSponsorDetails(this, 'editSponsorDetails')"><option value="Parent Sponsored">Parent Sponsored</option><option value="SUM Sponsored">SUM Sponsored</option><option value="Organization">Organization</option><option value="Government">Government</option><option value="NGO">NGO</option><option value="Other">Other</option></select></div>
+            <div id="editSponsorDetails" style="display:contents;"><div class="form-group"><label>Sponsor Name</label><input type="text" id="sp_editName" placeholder="Sponsor name"></div>
             <div class="form-group"><label>Sponsor Contact</label><input type="text" id="sp_editContact" placeholder="Phone or Email"></div>
           </div>
-          <div class="form-group"><label>Notes</label><textarea id="sp_editNotes" rows="2"></textarea></div>
+          </div>
           <button class="btn btn-success" onclick="saveSponsorshipEdit()" style="width:100%;margin-top:10px;">💾 Save Changes</button>
         </div>
       `;
@@ -5641,10 +5640,11 @@ function printAnalytics() {
       if (!student) { form.style.display = 'none'; return; }
       
       form.style.display = 'block';
-      document.getElementById('sp_editType').value = student.sponsorshipType || 'Organization';
+      document.getElementById('sp_editType').value = sponsorshipLabel(student.sponsorshipType);
+      toggleSponsorDetails(document.getElementById('sp_editType'), 'editSponsorDetails');
       document.getElementById('sp_editName').value = student.sponsorName || '';
       document.getElementById('sp_editContact').value = student.sponsorContact || '';
-      document.getElementById('sp_editNotes').value = student.sponsorNotes || '';
+      toggleSponsorDetails(document.getElementById('sp_editType'), 'editSponsorDetails');
     };
 
     window.saveSponsorshipEdit = async function() {
@@ -5653,13 +5653,13 @@ function printAnalytics() {
       
       const data = {
         sponsorshipType: document.getElementById('sp_editType').value,
-        sponsorName: document.getElementById('sp_editName').value.trim(),
-        sponsorContact: document.getElementById('sp_editContact').value.trim(),
-        sponsorNotes: document.getElementById('sp_editNotes').value.trim()
+        sponsorName: isExternallySponsored(document.getElementById('sp_editType').value) ? document.getElementById('sp_editName').value.trim() : '',
+        sponsorContact: isExternallySponsored(document.getElementById('sp_editType').value) ? document.getElementById('sp_editContact').value.trim() : ''
       };
       
       try {
         await updateDoc(doc(db, 'students', studentId), data);
+        await syncFeeIdentity(studentId, { ...studentsCache.find(s => s.id === studentId), ...data });
         showToast('✅ Sponsorship updated successfully!');
         closeModal();
       } catch (err) {
@@ -5679,6 +5679,40 @@ function printAnalytics() {
       return currentUser?.role === 'admin';
     }
 
+    function sponsorshipLabel(value) {
+      const label = String(value || '').trim();
+      if (!label || /^(self|parent) sponsored$/i.test(label)) return 'Parent Sponsored';
+      if (/^sum sponsored$/i.test(label)) return 'SUM Sponsored';
+      return label;
+    }
+    function isExternallySponsored(value) {
+      return ['SUM Sponsored', 'Organization', 'Government', 'NGO', 'Other'].includes(sponsorshipLabel(value));
+    }
+    function isSumSponsored(value) {
+      return String(value || '').trim().toLowerCase() === 'sum sponsored';
+    }
+    function feeExemptionPeriodsFor(student, account = {}, year = new Date().getFullYear()) {
+      const periods = (Array.isArray(account.feeExemptionPeriods) ? account.feeExemptionPeriods : []).map(p => ({ ...p }));
+      const active = periods.find(p => !p.through);
+      if (isSumSponsored(student.sponsorshipType)) {
+        if (!active) periods.push({ from: year });
+      } else if (active) {
+        if (Number(active.from) >= year) periods.splice(periods.indexOf(active), 1);
+        else active.through = year - 1;
+      }
+      return periods;
+    }
+    function feeIsExempt(account, year) {
+      return (Array.isArray(account?.feeExemptionPeriods) ? account.feeExemptionPeriods : [])
+        .some(p => year >= Number(p.from) && (!p.through || year <= Number(p.through)));
+    }
+    window.toggleSponsorDetails = function(select, groupId) {
+      const group = document.getElementById(groupId);
+      if (!group || !select) return;
+      const parent = sponsorshipLabel(select.value) === 'Parent Sponsored';
+      group.style.display = parent ? 'none' : 'contents';
+      if (parent) group.querySelectorAll('input, textarea').forEach(input => input.value = '');
+    };
     const FEE_TERMS = ['Term 1', 'Term 2', 'Term 3'];
     const FEE_SCHEDULE = { jss: { day: [17000, 15500, 14500], boarder: [27000, 24000, 20000] }, senior: { day: [19000, 18000, 16000], boarder: [32000, 30000, 23000] } };
     function feeScheduleFor(account, term) {
@@ -5702,6 +5736,10 @@ function printAnalytics() {
         ? Number(existing.unassignedFeesCharged) || 0
         : Number(existing.feesCharged) || 0;
       const studentFeeInfo = { class: student.class || '', status: student.status || '' };
+      if (isSumSponsored(student.sponsorshipType)) {
+        const feesCharged = unassignedFeesCharged + Object.values(feesByTerm).reduce((sum, amount) => sum + (Number(amount) || 0), 0);
+        return { feesByTerm, unassignedFeesCharged, feesCharged };
+      }
       FEE_TERMS.forEach(term => {
         const scheduled = feeScheduleFor(studentFeeInfo, term);
         if (!scheduled) return;
@@ -5720,6 +5758,7 @@ function printAnalytics() {
       return Number(document.getElementById('feeYearFilter')?.value) || new Date().getFullYear();
     }
     function feeChargeForYear(account, year, term) {
+      if (feeIsExempt(account, year)) return 0;
       const base = feeBaseYear(account);
       const charges = year === base ? (account?.feesByTerm || {}) : (account?.feesByYear?.[year] || {});
       return Number(charges[term]) || 0;
@@ -5736,7 +5775,7 @@ function printAnalytics() {
     }
     function feeYearCharges(account, year) {
       const base = feeBaseYear(account);
-      const unassigned = year === base ? (account?.feesByTerm ? Number(account.unassignedFeesCharged) || 0 : Number(account?.feesCharged) || 0) : 0;
+      const unassigned = year === base && !feeIsExempt(account, year) ? (account?.feesByTerm ? Number(account.unassignedFeesCharged) || 0 : Number(account?.feesCharged) || 0) : 0;
       return unassigned + FEE_TERMS.reduce((sum, term) => sum + feeChargeForYear(account, year, term), 0);
     }
     function feeTotals(account) {
@@ -5808,7 +5847,7 @@ function printAnalytics() {
         snapshots.set(year + ':' + term, round(credits.reduce((sum, c) => sum + c.amount, 0)));
       }
       for (let year = base; year <= lastYear; year++) {
-        const unassigned = year === base ? (account?.feesByTerm ? Number(account.unassignedFeesCharged) || 0 : Number(account?.feesCharged) || 0) : 0;
+        const unassigned = year === base && !feeIsExempt(account, year) ? (account?.feesByTerm ? Number(account.unassignedFeesCharged) || 0 : Number(account?.feesCharged) || 0) : 0;
         process(year, 'unassigned', unassigned);
         FEE_TERMS.forEach(term => process(year, term, feeChargeForYear(account, year, term)));
       }
@@ -5925,6 +5964,7 @@ function printAnalytics() {
       }
     }
     function feePaymentStatus(totals, account, term) {
+      if (feeIsExempt(account, feeViewYear())) return { label: 'SUM Sponsored', color: '#d5f5e3', text: '#147345' };
       if (totals.balance < 0) return { label: 'Credit', color: '#d5f5e3', text: '#147345' };
       if (totals.charged <= 0) return { label: 'No fees set', color: '#f1f3f5', text: '#555' };
       const pending = feePaymentsCache.some(p => feeReceiptYear(p, account) === feeViewYear() && p.studentId === (account?.studentId || account?.id) && p.status === 'pending' && (!term || term === 'all' || (term === 'unassigned' ? !p.term : p.term === term)));
@@ -6071,7 +6111,8 @@ function printAnalytics() {
         '<div class="item"><strong>Paid:</strong> ' + formatKES(totals.paid) + '</div>' +
         '<div class="item"><strong>Balance:</strong> <strong>' + feeBalanceHtml(totals.balance) + '</strong></div></div>' +
         '</div>' + feeTermBreakdownHtml(account, selectedYear) +
-        (canSetFeeCharges() ? '<div class="profile-section"><h4>Set fees for a term (KES)</h4>' +
+        (feeIsExempt(account, selectedYear) ? '<p class="fee-credit"><strong>SUM Sponsored · No student fees due for ' + selectedYear + '.</strong></p>' : '') +
+        (canSetFeeCharges() && !feeIsExempt(account, selectedYear) ? '<div class="profile-section"><h4>Set fees for a term (KES)</h4>' +
         '<p>Academic year: ' + selectedYear + '</p><div class="form-row"><div class="form-group"><label>Term</label><select id="feeChargeTerm" data-account="' + escapeFeeText(account.id) + '" onchange="updateFeeChargeAmount(this.dataset.account)">' + FEE_TERMS.map(term => '<option value="' + term + '" ' + (term === defaultTerm ? 'selected' : '') + '>' + term + '</option>').join('') + '</select></div>' +
         '<div class="form-group"><label>Fees charged for selected term</label>' +
         '<input type="number" min="0" step="0.01" id="feeChargeAmount" value="' + feeChargeForYear(account, selectedYear, defaultTerm) + '"></div>' +
@@ -6079,7 +6120,7 @@ function printAnalytics() {
         '<button class="btn btn-primary" style="align-self:end;margin-bottom:16px;" onclick="saveFeeCharges(\'' + escapeFeeText(account.id) + '\')">Save term charges</button></div>' +
         (feeScheduleFor(account, defaultTerm) ? '<p>Schedule: ' + formatKES(feeScheduleFor(account, defaultTerm).full) + ' total; ' + formatKES(feeScheduleFor(account, defaultTerm).opening) + ' due on opening day' + (defaultTerm === 'Term 3' ? '' : '; ' + formatKES(feeScheduleFor(account, defaultTerm).remainder) + ' due on return from midterm') + '.</p>' : '<p>Standard fees cover Grades 7–11 and Form 4. Form 3 requires a manually entered charge.</p>') +
         '<p style="color:#777;font-size:0.85em;">Existing charges without a term remain in Unassigned / older entries.</p></div>' : '') +
-        (currentUser?.role === 'finance' ? '<div class="profile-section"><h4>Record a payment (KES) · ' + selectedYear + '</h4>' +
+        (currentUser?.role === 'finance' && !feeIsExempt(account, selectedYear) ? '<div class="profile-section"><h4>Record a payment (KES) · ' + selectedYear + '</h4>' +
         '<div class="form-row"><div class="form-group"><label>Term</label><select id="feePaymentTerm" data-account="' + escapeFeeText(account.id) + '" onchange="previewFeeAllocation(this.dataset.account)">' + FEE_TERMS.map(term => '<option value="' + term + '" ' + (term === defaultTerm ? 'selected' : '') + '>' + term + '</option>').join('') + '</select></div>' +
         '<div class="form-group"><label>Amount received</label><input type="number" min="0.01" step="0.01" id="feePaymentAmount" data-account="' + escapeFeeText(account.id) + '" oninput="previewFeeAllocation(this.dataset.account)" placeholder="e.g. 5000"></div>' +
         '<div class="form-group"><label>Proof type</label><select id="feePaymentProofType" onchange="updateFeeProofFields()"><option>Bank slip</option><option>Cheque</option><option>M-Pesa confirmation</option></select></div>' +
@@ -6242,6 +6283,7 @@ function printAnalytics() {
         status: 'pending'
       };
       try {
+        if (feeIsExempt(account, payment.feeYear)) throw new Error('This student is SUM sponsored for this year');
         if (feeChargeForYear(account, payment.feeYear, term) <= 0 && feeTermTotals(account, term, payment.feeYear).openingBalance <= 0) throw new Error('Set the term fees or record an earlier outstanding balance first');
         if (!reference) throw new Error(proofType === 'M-Pesa confirmation' ? 'Enter the M-Pesa confirmation code' : 'Enter the bank or cheque payment reference');
         const termSchedule = feeScheduleFor(account, term);
@@ -6284,7 +6326,7 @@ function printAnalytics() {
     };
 
     async function syncFeeIdentity(studentId, student) {
-      if (!['admin', 'principal'].includes(currentUser?.role || '')) return;
+      if (currentUser?.role !== 'admin') return;
       const accountRef = doc(db, 'feeAccounts', studentId);
       const existing = await getDoc(accountRef);
       const fields = {
@@ -6299,10 +6341,42 @@ function printAnalytics() {
       const accountData = existing.exists() ? existing.data() : {};
       Object.assign(fields, applyScheduledCharges(student, accountData));
       fields.feeBaseYear = feeBaseYear(accountData);
+      fields.sponsorshipType = sponsorshipLabel(student.sponsorshipType);
+      fields.feeExemptionPeriods = feeExemptionPeriodsFor(student, accountData);
+      fields.feeExemptFromYear = fields.feeExemptionPeriods.find(p => !p.through)?.from || 0;
       if (!existing.exists()) {
         fields.payments = [];
       }
       await setDoc(accountRef, fields, { merge: true });
+    }
+
+    let sponsorshipSyncRunning = false;
+    let pendingSponsorshipStudents = null;
+    async function syncSponsorshipFeeAccounts(students) {
+      if (currentUser?.role !== 'admin') return;
+      pendingSponsorshipStudents = students;
+      if (sponsorshipSyncRunning) return;
+      sponsorshipSyncRunning = true;
+      try {
+        while (pendingSponsorshipStudents && currentUser?.role === 'admin') {
+          const latest = pendingSponsorshipStudents;
+          pendingSponsorshipStudents = null;
+          const accounts = await getDocs(collection(db, 'feeAccounts'));
+          if (accounts.metadata.fromCache || accounts.metadata.hasPendingWrites) continue;
+          const byId = new Map(accounts.docs.map(d => [d.id, d.data()]));
+          for (const student of latest) {
+            if (isFinanceExcludedClass(student.class)) continue;
+            const account = byId.get(student.id);
+            const periods = feeExemptionPeriodsFor(student, account || {});
+            if (!account || JSON.stringify(periods) !== JSON.stringify(account.feeExemptionPeriods || []) ||
+                (isSumSponsored(student.sponsorshipType) && !account.feeExemptFromYear)) {
+              await syncFeeIdentity(student.id, student);
+            }
+          }
+        }
+      } catch (error) {
+        showToast('Could not update sponsorship fee exemptions: ' + error.message, 'error');
+      } finally { sponsorshipSyncRunning = false; }
     }
 
     let reconcilingFeeAccounts = false;
@@ -6358,6 +6432,7 @@ function printAnalytics() {
         for (const student of studentsCache) {
           if (isFinanceExcludedClass(student.class)) { excluded++; continue; }
           const currentData = existingById.get(student.id) || {};
+          const exemptionPeriods = feeExemptionPeriodsFor(student, currentData);
           const fields = {
             studentId: student.id,
             active: true,
@@ -6367,6 +6442,9 @@ function printAnalytics() {
             status: student.status || '',
             ...applyScheduledCharges(student, currentData),
             feeBaseYear: feeBaseYear(currentData),
+            sponsorshipType: sponsorshipLabel(student.sponsorshipType),
+            feeExemptionPeriods: exemptionPeriods,
+            feeExemptFromYear: exemptionPeriods.find(p => !p.through)?.from || 0,
             updatedAt: serverTimestamp()
           };
           if (!known.has(student.id)) {
@@ -6799,8 +6877,11 @@ function printAnalytics() {
         }, (error) => showToast('Could not load fee records: ' + error.message, 'error')));
       }
 
-      unsubscribers.push(onSnapshot(collection(db, 'students'), (snap) => {
+      unsubscribers.push(onSnapshot(collection(db, 'students'), { includeMetadataChanges: true }, (snap) => {
         studentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (currentUser?.role === 'admin' && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites) {
+          syncSponsorshipFeeAccounts(studentsCache);
+        }
         refreshCurrentView();
       }));
 
@@ -7006,7 +7087,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
       const teachingStaff = teachersCache.filter(t => t.type === 'teaching' && t.status === 'Active').length;
       const clinicians = teachersCache.filter(t => t.type === 'clinician' && t.status === 'Active').length;
       const maintenanceStaff = teachersCache.filter(t => t.type === 'maintenance' && t.status === 'Active').length;
-      const sponsoredTotal = studentsCache.filter(s => s.sponsorshipType && s.sponsorshipType !== 'Self Sponsored').length;
+      const sponsoredTotal = studentsCache.filter(s => isExternallySponsored(s.sponsorshipType)).length;
       const prefectCount = studentsCache.filter(s => s.isPrefect === 'Yes').length;
 
       const boysUpstairs = studentsCache.filter(s => s.dorm === 'Boys Dorm (Upstairs)').length;
@@ -7248,7 +7329,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
           <td>${s.gender || '-'}</td>
           <td><span class="badge ${s.status === 'Boarder' ? 'badge-primary' : 'badge-warning'}">${s.status || '-'}</span></td>
           <td>${s.dorm || '-'}</td>
-          <td>${s.sponsorshipType ? `<span class="badge badge-info">${s.sponsorshipType}</span>` : '-'}</td>
+          <td>${s.sponsorshipType ? `<span class="badge badge-info">${escapeFeeText(sponsorshipLabel(s.sponsorshipType))}</span>` : '-'}</td>
           <td>${s.isPrefect === 'Yes' ? '<span class="badge badge-gold">⭐ Yes</span>' : '-'}</td>
           <td>${s.prefectRole || '-'}</td>
           <td>${s.prefectDepartment || '-'}</td>
@@ -7346,17 +7427,16 @@ const filteredGrades = filterGradesByYear(gradesCache);
     // RENDER FUNCTIONS (Placeholders that will work with real data)
     // ============================================================
     function renderSponsorship() {
-      const sponsored = studentsCache.filter(s => s.sponsorshipType && s.sponsorshipType !== 'Self Sponsored');
+      const sponsored = studentsCache.filter(s => isExternallySponsored(s.sponsorshipType));
       document.getElementById('sponsorshipTableBody').innerHTML = sponsored.map(s => `
         <tr>
           <td><button type="button" class="sponsored-student-link" onclick="showStudentProfile(decodeURIComponent('${encodeURIComponent(s.id)}'))">${escapeFeeText(`${s.firstName || ''} ${s.lastName || ''}`.trim() || 'View student')}</button></td>
           <td>${s.class}</td>
-          <td><span class="badge badge-info">${s.sponsorshipType}</span></td>
+          <td><span class="badge badge-info">${escapeFeeText(sponsorshipLabel(s.sponsorshipType))}</span></td>
           <td>${s.sponsorName || '-'}</td>
           <td>${s.sponsorContact || '-'}</td>
-          <td>${s.sponsorNotes || '-'}</td>
         </tr>
-      `).join('') || '<tr><td colspan="6" style="text-align:center;color:#999;padding:20px;">No sponsored students found</td></tr>';
+      `).join('') || '<tr><td colspan="5" style="text-align:center;color:#999;padding:20px;">No sponsored students found</td></tr>';
     }
 
            function renderGrades() {
