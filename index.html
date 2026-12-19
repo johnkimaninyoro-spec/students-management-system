@@ -6525,7 +6525,7 @@ function printAnalytics() {
       if (canManageFees()) {
         unsubscribers.push(onSnapshot(collection(db, 'feeAccounts'), (snap) => {
           feeAccountsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-          if (activeTab === 'fees') renderFees();
+          if (activeTab === 'fees' || activeTab === 'dashboard') refreshCurrentView();
         }, (error) => showToast('Could not load fee records: ' + error.message, 'error')));
       }
 
