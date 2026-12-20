@@ -497,6 +497,13 @@
     #dashboardStats .director-summary-card .director-value,
     #dashboardStats .director-summary-card .director-label,
     #dashboardStats .director-summary-card .director-detail { color: #fff !important; }
+
+.finance-balances { margin: 16px 0; }
+.finance-balance-tabs { display:flex; gap:10px; flex-wrap:wrap; margin:14px 0; }
+.finance-balance-tabs button { flex:1 1 180px; padding:14px; border:1px solid #cedce4; border-radius:12px; background:#f7fafc; text-align:left; cursor:pointer; font:inherit; color:#243b53; }
+.finance-balance-tabs button[aria-pressed="true"] { border-color:currentColor; box-shadow:0 0 0 2px currentColor inset; background:#fff; }
+.finance-balance-tabs strong { display:block; margin-top:5px; font-size:1.15em; }
+.finance-balance-tabs small { display:block; margin-top:4px; }
   </style>
 </head>
 <body>
@@ -637,6 +644,20 @@
 </div>
             <div class="stats-grid" id="dashboardStats"></div>
           </div>
+          <section class="card finance-balances" id="financeDashboardAccounts" style="display:none">
+            <div class="card-header"><h3>Student fee balances</h3></div>
+            <div class="form-row">
+              <div class="form-group"><label for="financeDashboardYear">Academic year</label><select id="financeDashboardYear" onchange="renderFinanceDashboardAccounts()"></select></div>
+              <div class="form-group"><label for="financeDashboardTerm">Period</label><select id="financeDashboardTerm" onchange="renderFinanceDashboardAccounts()"><option value="all">All terms</option><option>Term 1</option><option>Term 2</option><option>Term 3</option></select></div>
+            </div>
+            <div class="finance-balance-tabs" role="group" aria-label="Balance category">
+              <button type="button" id="financeArrearsTab" class="fee-arrears" aria-pressed="true" onclick="selectFinanceDashboardTab('arrears')">Students with arrears<strong id="financeArrearsTotal"></strong><small id="financeArrearsCount"></small></button>
+              <button type="button" id="financeCreditsTab" class="fee-credit" aria-pressed="false" onclick="selectFinanceDashboardTab('credits')">Students with credit<strong id="financeCreditsTotal"></strong><small id="financeCreditsCount"></small></button>
+            </div>
+            <p style="color:#526474;font-size:0.9em;">Choose a term to see its balance including earlier terms. All terms shows the full year. Payments awaiting approval are included until rejected.</p>
+            <h4 id="financeBalanceHeading">Students with arrears</h4>
+            <div class="table-container"><table><thead><tr><th>Admission No.</th><th>Student</th><th>Class</th><th id="financeBalanceColumn">Arrears</th><th>Account</th></tr></thead><tbody id="financeBalanceRows"></tbody></table></div>
+          </section>
           <div class="card" id="dashboardBoardingCard">
             <div class="card-header"><h3>🏠 Boarding Status</h3></div>
             <div class="stats-grid" id="boardingStats"></div>
@@ -6878,6 +6899,7 @@ function printAnalytics() {
         unsubscribers.push(onSnapshot(financePaymentsQuery, (snap) => {
           feePaymentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
           if (activeTab === 'fees') renderFees();
+          if (activeTab === 'dashboard') renderFinanceDashboardAccounts();
         }, (error) => showToast('Could not load fee receipts: ' + error.message, 'error')));
         return;
       }
@@ -7092,6 +7114,78 @@ function printAnalytics() {
     // ============================================================
     // DASHBOARD
     // ============================================================
+
+    let financeDashboardCategory = 'arrears';
+    window.selectFinanceDashboardTab = function(category) {
+      financeDashboardCategory = category === 'credits' ? 'credits' : 'arrears';
+      renderFinanceDashboardAccounts();
+    };
+    function financeDashboardBalances(accounts, term, year) {
+      const result = { arrears: [], credits: [] };
+      accounts.filter(a => a.active !== false && !isFinanceExcludedClass(a.class)).forEach(account => {
+        const balance = feeTermTotals(account, term, year).balance;
+        if (balance > 0.005) result.arrears.push({ account, amount: balance });
+        else if (balance < -0.005) result.credits.push({ account, amount: -balance });
+      });
+      Object.values(result).forEach(list => list.sort((a,b) => b.amount - a.amount || String(a.account.studentName || '').localeCompare(String(b.account.studentName || ''))));
+      return result;
+    }
+    window.renderFinanceDashboardAccounts = function() {
+      const panel = document.getElementById('financeDashboardAccounts');
+      if (!panel) return;
+      const visible = currentUser?.role === 'finance';
+      panel.style.display = visible ? '' : 'none';
+      if (!visible) { document.getElementById('financeBalanceRows').replaceChildren(); return; }
+      const yearSelect = document.getElementById('financeDashboardYear');
+      if (!yearSelect.options.length) {
+        const now = new Date().getFullYear();
+        for (let y = now - 3; y <= now + 2; y++) yearSelect.add(new Option(String(y), String(y), false, y === now));
+      }
+      const year = Number(yearSelect.value) || new Date().getFullYear();
+      const term = document.getElementById('financeDashboardTerm').value;
+      const balances = financeDashboardBalances(feeAccountsCache, term, year);
+      ['arrears','credits'].forEach(category => {
+        const title = category === 'arrears' ? 'Arrears' : 'Credits';
+        const list = balances[category];
+        document.getElementById('finance' + title + 'Tab').setAttribute('aria-pressed', String(financeDashboardCategory === category));
+        document.getElementById('finance' + title + 'Total').textContent = formatKES(list.reduce((sum, item) => sum + item.amount, 0));
+        document.getElementById('finance' + title + 'Count').textContent = list.length + (list.length === 1 ? ' student' : ' students');
+      });
+      const credit = financeDashboardCategory === 'credits';
+      document.getElementById('financeBalanceHeading').textContent = credit ? 'Students with credit' : 'Students with arrears';
+      document.getElementById('financeBalanceColumn').textContent = credit ? 'Credit' : 'Arrears';
+      const body = document.getElementById('financeBalanceRows');
+      body.replaceChildren();
+      const list = balances[financeDashboardCategory];
+      if (!list.length) {
+        const cell = body.insertRow().insertCell();
+        cell.colSpan = 5;
+        cell.textContent = credit ? 'No students with credit for this period.' : 'No students with arrears for this period.';
+      }
+      list.forEach(({ account, amount }) => {
+        const row = body.insertRow();
+        [account.admNo || account.admissionNo || '—', account.studentName || account.name || '—', account.class || '—'].forEach(value => {
+          row.insertCell().textContent = value;
+        });
+        const amountCell = row.insertCell();
+        amountCell.className = credit ? 'fee-credit' : 'fee-arrears';
+        amountCell.textContent = credit ? formatFeeCredit(amount) : formatKES(amount);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-primary btn-sm';
+        button.textContent = 'View account';
+        button.addEventListener('click', () => {
+          initializeFeeYears();
+          document.getElementById('feeYearFilter').value = String(year);
+          const termFilter = document.getElementById('feeTermFilter');
+          if (termFilter) termFilter.value = term;
+          window.showTab('fees');
+          window.openFinanceAccount(account.id);
+        });
+        row.insertCell().append(button);
+      });
+    };
+
     function renderDashboard() {
       const total = studentsCache.length;
       const yearFilter = document.getElementById('dashboardYearFilter')?.value || '';
@@ -7137,6 +7231,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
       const isFinanceDashboard = role === 'finance';
       const isClinicDashboard = CLINIC_PORTAL_ROLES.includes(role);
       const isScopedPortalDashboard = isFinanceDashboard || isClinicDashboard;
+      renderFinanceDashboardAccounts();
       const currentFeeAccounts = feeAccountsCache.filter(account => account.active !== false && !isFinanceExcludedClass(account.class));
       const directorFees = currentFeeAccounts.reduce((totals, account) => {
         const current = feeTotals(account);
