@@ -84,6 +84,57 @@ service cloud.firestore {
     function canManageDiscipline() {
       return approved() && role() in ['admin', 'principal'];
     }
+    function staffAttendanceViewer() {
+      return approved() && role() in ['admin', 'director', 'principal', 'deputy principal', 'deputy_principal', 'deputy-principal'];
+    }
+    function staffAttendanceEditor() {
+      return approved() && role() in ['admin', 'principal', 'deputy principal', 'deputy_principal', 'deputy-principal'];
+    }
+    function ownEmail(email) {
+      return approved() && role() == 'teacher' && request.auth.token.email is string &&
+        email is string && email == request.auth.token.email;
+    }
+    function ownTeacher(teacherId) {
+      let path = /databases/$(database)/documents/teachers/$(teacherId);
+      return teacherId is string && exists(path) && ownEmail(get(path).data.get('email', ''));
+    }
+    function validStaffAttendance() {
+      let d = request.resource.data;
+      return d.teacherId is string && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        d.status in ['Present','Late','Absent','Leave'] &&
+        d.markerInitials is string && d.markerInitials.matches('^[A-Z0-9]{2,5}$') &&
+        d.markedByUid == request.auth.uid && d.updatedAt == request.time &&
+        d.arrival is string && d.departure is string &&
+        (!(d.status in ['Present','Late']) || d.arrival.matches('^[0-2][0-9]:[0-5][0-9]$')) &&
+        d.approvedLeave == (d.status == 'Leave');
+    }
+
+    match /teachers/{teacherId} {
+      allow read: if approved() && !isFinance() && !isClinicPortalRole() &&
+        (role() != 'teacher' || ownEmail(resource.data.get('email', '')));
+      allow write: if staffAttendanceEditor();
+    }
+    match /teacherAttendance/{attendanceId} {
+      allow read: if staffAttendanceViewer() || ownTeacher(resource.data.get('teacherId', ''));
+      allow create, update: if staffAttendanceEditor() && validStaffAttendance();
+      allow delete: if false;
+    }
+    match /teacherAttendanceHistory/{entryId} {
+      allow read: if staffAttendanceViewer();
+      allow create: if staffAttendanceEditor() && request.resource.data.changedByUid == request.auth.uid &&
+        request.resource.data.changedAt == request.time &&
+        request.resource.data.markerInitials is string && request.resource.data.markerInitials.matches('^[A-Z0-9]{2,5}$');
+      allow update, delete: if false;
+    }
+    match /grades/{gradeId} {
+      allow read: if approved() && !isFinance() && !isClinicPortalRole() &&
+        (role() != 'teacher' || ownEmail(resource.data.get('teacherEmail', '')) || ownEmail(resource.data.get('recordedBy', '')));
+      allow write: if approved() && role() != 'teacher' && role() != 'director' && !isFinance() && !isClinicPortalRole();
+    }
+    match /attendance/{recordId} {
+      allow read: if approved() && role() != 'teacher' && !isFinance() && !isClinicPortalRole();
+      allow write: if approved() && role() != 'teacher' && role() != 'director' && !isFinance() && !isClinicPortalRole();
+    }
     function financeEligibleStudent(studentId) {
       let studentPath = /databases/$(database)/documents/feeAccounts/$(studentId);
       return exists(studentPath) &&
@@ -283,6 +334,8 @@ service cloud.firestore {
     match /{collectionName}/{document=**} {
       allow read: if approved() && !isFinance() &&
         !isClinicPortalRole() &&
+        collectionName != 'teachers' && collectionName != 'teacherAttendance' &&
+        collectionName != 'teacherAttendanceHistory' && collectionName != 'grades' && collectionName != 'attendance' &&
         collectionName != 'smsBatches' &&
         collectionName != 'parentAnnouncements' &&
         collectionName != 'users' &&
@@ -299,6 +352,8 @@ service cloud.firestore {
         collectionName != 'clinic';
       allow write: if approved() && !isFinance() && role() != 'director' &&
         !isClinicPortalRole() &&
+        collectionName != 'teachers' && collectionName != 'teacherAttendance' &&
+        collectionName != 'teacherAttendanceHistory' && collectionName != 'grades' && collectionName != 'attendance' &&
         collectionName != 'smsBatches' &&
         collectionName != 'parentAnnouncements' &&
         collectionName != 'users' &&

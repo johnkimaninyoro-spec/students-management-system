@@ -571,6 +571,7 @@
       <div class="sidebar" id="sidebar">
         <div class="sidebar-section">📊 Overview</div>
         <div class="nav-item active" onclick="showTab('dashboard')" data-tab="dashboard"><span class="icon">📊</span> Dashboard</div>
+        <div class="nav-item" id="teacherPerformanceNav" style="display:none" onclick="showTab('teacherPerformance')" data-tab="teacherPerformance"><span class="icon">📈</span> My Performance</div>
 
         <div class="sidebar-section">👩‍🎓 Students</div>
         <div class="nav-item" onclick="showTab('students')" data-tab="students"><span class="icon">👩‍🎓</span> Student Records</div>
@@ -1062,33 +1063,53 @@
           </div>
         </div>
 
+        <div class="tab-content" id="tab-teacherPerformance">
+          <div class="card">
+            <div class="card-header"><h2 id="teacherPerformanceTitle">Teacher Performance</h2></div>
+            <p class="small">This performance summary is read-only. Attendance corrections are made in the staff register.</p>
+            <div class="form-row">
+              <div class="form-group" id="performanceTeacherGroup" hidden><label>Teacher</label><select id="performanceTeacherSelect" onchange="renderTeacherPerformance()"></select></div>
+              <div class="form-group"><label>Attendance month</label><input type="month" id="myAttendanceMonth" onchange="renderTeacherPerformance()"></div>
+              <div class="form-group"><label>Academic year</label><select id="myAcademicYear" onchange="renderTeacherPerformance()"></select></div>
+              <div class="form-group"><label>Term</label><select id="myAcademicTerm" onchange="renderTeacherPerformance()"><option>Term 1</option><option>Term 2</option><option>Term 3</option></select></div>
+            </div>
+            <div id="myPerformanceSummary"></div>
+            <h3>My attendance records</h3><div class="table-container"><table><thead><tr><th>Date</th><th>Status</th><th>Arrival</th><th>Departure</th></tr></thead><tbody id="myAttendanceRows"></tbody></table></div>
+            <h3>My academic performance</h3><div class="table-container"><table><thead><tr><th>Class</th><th>Subject</th><th>Assessments</th><th>Average score</th></tr></thead><tbody id="myAcademicRows"></tbody></table></div>
+          </div>
+        </div>
         <!-- TEACHERS ATTENDANCE -->
         <div class="tab-content" id="tab-teacherAttendance">
           <div class="card">
             <div class="card-header">
               <h2>📅 Teachers Attendance</h2>
               <div class="share-btn-group no-print">
-                <button class="btn btn-print btn-sm" onclick="printTab('teacherAttendance')">🖨️ Print</button>
-                <button class="btn btn-share btn-sm" onclick="shareTab('teacherAttendance')">📤 Share</button>
+                <button class="btn btn-print btn-sm" onclick="printStaffAttendance()">🖨️ Print summary</button>
+                <button class="btn btn-secondary btn-sm" onclick="showTab('teacherPerformance')">Academic performance</button>
                 <button class="btn btn-primary" id="addTeacherAttBtn" onclick="showTeacherAttendanceModal()">+ Mark Attendance</button>
               </div>
             </div>
+            <div id="staffAttendanceCards" class="director-summary-grid" style="margin-bottom:16px"></div>
             <div class="form-row" style="margin-bottom:16px;">
               <div class="form-group"><label>Date</label><input type="date" id="teacherAttDate" onchange="renderTeacherAttendance()"></div>
               <div class="form-group"><label>Teacher</label><select id="teacherAttFilter" onchange="renderTeacherAttendance()"><option value="">All Teachers</option></select></div>
-              <div class="form-group"><label>Teacher Type</label>
-                <select id="teacherAttTypeFilter" onchange="renderTeacherAttendance()">
-                  <option value="">All Types</option>
-                  <option value="teaching">👨‍🏫 Teaching</option>
-                  <option value="clinician">🏥 Clinicians (Medical)</option>
-                  <option value="maintenance">🔧 Maintenance</option>
-                </select>
-              </div>
             </div>
             <div class="table-container">
-              <table id="teacherAttendanceTable"><thead><tr><th>Date</th><th>Teacher</th><th>Type</th><th>Status</th><th>Reason</th><th>Lessons Today</th><th>Lessons/Week</th><th>Marked By</th><th>Actions</th></tr></thead>
+              <table id="teacherAttendanceTable"><thead><tr><th>Date</th><th>Teacher</th><th>Arrival</th><th>Departure</th><th>Status</th><th>Marked by</th><th>Initials</th></tr></thead>
               <tbody id="teacherAttendanceBody"></tbody></table>
             </div>
+            <h3 style="margin-top:24px">Attendance rankings</h3>
+            <div class="form-row">
+              <div class="form-group"><label>Period</label><select id="staffPeriod" onchange="renderTeacherAttendance()"><option value="month">Month</option><option value="term">Term dates</option></select></div>
+              <div class="form-group" id="staffMonthGroup"><label>Month</label><input type="month" id="staffMonth" onchange="renderTeacherAttendance()"></div>
+              <div class="form-group" id="staffStartGroup" hidden><label>Term starts</label><input type="date" id="staffStart" onchange="renderTeacherAttendance()"></div>
+              <div class="form-group" id="staffEndGroup" hidden><label>Term ends</label><input type="date" id="staffEnd" onchange="renderTeacherAttendance()"></div>
+            </div>
+            <p class="small">Attendance = present and late days ÷ recorded days excluding leave. Punctuality = on-time days ÷ attended days. Unrecorded days are excluded.</p>
+            <div class="table-container"><table><thead><tr><th>Rank</th><th>Teacher</th><th>Present</th><th>Late</th><th>Absent</th><th>Leave</th><th>Attendance</th><th>Punctuality</th></tr></thead><tbody id="staffRankingsBody"></tbody></table></div>
+            <details style="margin-top:16px"><summary>Attendance correction history</summary>
+              <div class="table-container"><table><thead><tr><th>Date</th><th>Teacher</th><th>Previous</th><th>New</th><th>Initials</th></tr></thead><tbody id="staffHistoryBody"></tbody></table></div>
+            </details>
           </div>
         </div>
 
@@ -1407,6 +1428,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="curriculum.js?v=single-class-1"></script>
+  <script src="staff-attendance.js?v=1"></script>
   <script type="importmap">
     {
       "imports": {
@@ -2629,6 +2651,13 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
             <select id="g_subject"></select>
             <small>Subject choices follow the selected learner's curriculum.</small>
           </div>
+          <div class="form-group">
+            <label>Subject teacher</label>
+            <select id="g_teacherEmail"><option value="">Identify from subject and class</option>
+              ${teachersCache.filter(t => MaraStaffAttendance.isTeacher(t) && t.email).map(t =>
+                `<option value="${analyticsText(String(t.email).toLowerCase())}" ${String(grade?.teacherEmail || '').toLowerCase() === String(t.email).toLowerCase() ? 'selected' : ''}>${analyticsText(t.name)}</option>`).join('')}
+            </select>
+          </div>
           
           <div class="form-group">
             <label>Term *</label>
@@ -2732,9 +2761,17 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
     showToast('Enter at least one score for the Form 4 assessment', 'error'); return;
   }
   const teacherComment = document.getElementById('g_teacherComment')?.value.trim() || '';
-  const data = { studentId, subject, term, examType, academicYear, test1, test2, test3, exam, teacherComment, cbcLevel };
-  const teacherProfile = teachersCache.find(t => t.email && t.email.toLowerCase() === String(currentUser?.email || '').toLowerCase());
-  const teacherName = teacherProfile?.name || currentUser?.fullName || '';
+  const data = { studentId, studentClass:gradeStudent.class, subject, term, examType, academicYear, test1, test2, test3, exam, teacherComment, cbcLevel };
+  const chosenEmail = document.getElementById('g_teacherEmail')?.value || '';
+  const matches = teachersCache.filter(t => {
+    const subjects = Array.isArray(t.subjects) ? t.subjects : String(t.subjects || '').split(',').map(s => s.trim());
+    const classes = Array.isArray(t.classes) ? t.classes : String(t.classes || '').split(',').map(s => s.trim()).filter(Boolean);
+    return MaraStaffAttendance.isTeacher(t) && t.email && subjects.some(s => MaraCurriculum.canonicalSubject(s) === MaraCurriculum.canonicalSubject(subject)) &&
+      (!classes.length || classes.some(c => MaraCurriculum.canonicalClass(c) === MaraCurriculum.canonicalClass(gradeStudent.class)));
+  });
+  const teacherProfile = chosenEmail ? teachersCache.find(t => String(t.email || '').toLowerCase() === chosenEmail) : (matches.length === 1 ? matches[0] : null);
+  data.teacherEmail = String(teacherProfile?.email || '').toLowerCase();
+  const teacherName = teacherProfile?.name || '';
   if (teacherName) {
     data.teacherName = teacherName;
     data.teacherInitials = teacherProfile?.initials || teacherName.split(/\s+/).filter(Boolean).map(part => part[0]).join('').slice(0,3).toUpperCase();
@@ -3493,7 +3530,7 @@ window.filterClinicStudentDropdown = function(searchTerm) {
         specialization: document.getElementById('t_specialization').value,
         tsc: document.getElementById('t_tsc').value.trim(),
         phone: document.getElementById('t_phone').value.trim(),
-        email: document.getElementById('t_email').value.trim(),
+        email: document.getElementById('t_email').value.trim().toLowerCase(),
         initials: document.getElementById('t_initials').value.trim().toUpperCase() || name.split(/\s+/).filter(Boolean).map(part => part[0]).join('').slice(0,3).toUpperCase(),
         subjects: document.getElementById('t_subjects').value.split(',').map(value => value.trim()).filter(Boolean),
         classes: document.getElementById('t_classes').value.split(',').map(value => value.trim()).filter(Boolean),
@@ -3515,67 +3552,168 @@ window.filterClinicStudentDropdown = function(searchTerm) {
     // ============================================================
     // TEACHERS ATTENDANCE
     // ============================================================
-    window.showTeacherAttendanceModal = function() {
-      if (!canAdd('teacherAttendance')) { showToast('You do not have permission to mark teachers attendance', 'error'); return; }
-      const today = new Date().toISOString().split('T')[0];
-      const activeTeachers = teachersCache.filter(t => t.status === 'Active');
+    let teacherSelfError = '';
+    let staffHistoryCache = [];
+    function startTeacherSelfListeners() {
+      const email = auth.currentUser?.email;
+      if (!email) return;
+      const gradeSets = new Map(), attendanceSets = new Map(), attendanceUnsubs = new Map();
+      const fail = error => { teacherSelfError = error.message; if (activeTab === 'teacherPerformance') renderTeacherPerformance(); };
+      for (const field of ['teacherEmail','recordedBy']) {
+        unsubscribers.push(onSnapshot(query(collection(db,'grades'),where(field,'==',email)), snap => {
+          gradeSets.set(field,snap.docs.map(d => ({id:d.id,...d.data()})));
+          gradesCache = [...new Map([...gradeSets.values()].flat().map(g => [g.id,g])).values()];
+          refreshCurrentView();
+        }, fail));
+      }
+      unsubscribers.push(onSnapshot(query(collection(db,'teachers'),where('email','==',email)), snap => {
+        teachersCache = snap.docs.map(d => ({id:d.id,...d.data()}));
+        const ids = new Set(teachersCache.map(t => t.id));
+        for (const [id,stop] of attendanceUnsubs) if (!ids.has(id)) { stop(); attendanceUnsubs.delete(id); attendanceSets.delete(id); }
+        for (const id of ids) if (!attendanceUnsubs.has(id)) {
+          const stop = onSnapshot(query(collection(db,'teacherAttendance'),where('teacherId','==',id)), records => {
+            attendanceSets.set(id,records.docs.map(d => ({id:d.id,...d.data()})));
+            teacherAttCache = [...attendanceSets.values()].flat(); refreshCurrentView();
+          }, fail);
+          attendanceUnsubs.set(id,stop);
+        }
+        refreshCurrentView();
+      }, fail));
+      unsubscribers.push(() => { for (const stop of attendanceUnsubs.values()) stop(); });
+    }
+    function renderTeacherPerformance() {
+      if (currentUser?.role !== 'teacher' && !staffCanView()) return;
+      const self = currentUser?.role === 'teacher';
+      const selector = document.getElementById('performanceTeacherSelect');
+      document.getElementById('performanceTeacherGroup').hidden = self;
+      document.getElementById('teacherPerformanceTitle').textContent = self ? 'My Performance' : 'Teacher Performance';
+      let teacher = teachersCache.find(MaraStaffAttendance.isTeacher);
+      if (!self) {
+        const selected = selector.value;
+        const teachers = staffTeachers();
+        selector.innerHTML = teachers.map(t => '<option value="'+staffEscape(t.id)+'">'+staffEscape(t.name)+'</option>').join('');
+        if (teachers.some(t => t.id === selected)) selector.value = selected;
+        teacher = teachers.find(t => t.id === selector.value);
+      }
+      const month = document.getElementById('myAttendanceMonth'), year = document.getElementById('myAcademicYear');
+      if (!month.value) month.value = localAttendanceDate().slice(0,7);
+      if (!year.options.length) {
+        year.innerHTML = ACADEMIC_YEARS.map(y => '<option value="' + y + '">' + y + '</option>').join('');
+        year.value = String(CURRENT_YEAR);
+      }
+      const end = new Date(Number(month.value.slice(0,4)),Number(month.value.slice(5,7)),0).getDate();
+      const summaries = MaraStaffAttendance.summarize(teacher ? [teacher] : [],teacherAttCache,month.value+'-01',month.value+'-'+String(end).padStart(2,'0'));
+      const summary = summaries[0];
+      const message = teacherSelfError ? 'Some records could not be loaded: ' + teacherSelfError :
+        !summary ? 'No staff record is linked to your sign-in email. Ask the administrator to link it in Teacher Records.' :
+        'Attendance: ' + (summary.rate === null ? '—' : summary.rate.toFixed(1)+'%') + ' · Punctuality: ' +
+          (summary.punctuality === null ? '—' : summary.punctuality.toFixed(1)+'%') + ' · Leave excluded';
+      document.getElementById('myPerformanceSummary').innerHTML = '<p class="profile-section">' + staffEscape(message) + '</p>';
+      const records = teacherAttCache.filter(a => a.teacherId === teacher?.id && String(a.date || '').startsWith(month.value)).sort((a,b) => String(b.date).localeCompare(String(a.date)));
+      document.getElementById('myAttendanceRows').innerHTML = records.map(a => '<tr>' +
+        [a.date,a.status,a.arrival || '—',a.departure || '—'].map(v => '<td>'+staffEscape(v)+'</td>').join('') + '</tr>').join('') ||
+        '<tr><td colspan="4">No attendance records for this month.</td></tr>';
+      const term = document.getElementById('myAcademicTerm').value, groups = new Map();
+      const email = String(teacher?.email || '').toLowerCase();
+      for (const g of gradesCache.filter(g => email && (String(g.teacherEmail || '').toLowerCase() === email || String(g.recordedBy || '').toLowerCase() === email) &&
+        String(g.academicYear) === year.value && g.term === term && hasActualScores(g))) {
+        const key = JSON.stringify([g.studentClass || 'Not recorded',g.subject || 'Not recorded']);
+        const scores = groups.get(key) || []; scores.push(assessmentScore(g)); groups.set(key,scores);
+      }
+      document.getElementById('myAcademicRows').innerHTML = [...groups].map(([key,scores]) => {
+        const [cls,subject] = JSON.parse(key);
+        return '<tr><td>'+staffEscape(cls)+'</td><td>'+staffEscape(subject)+'</td><td>'+scores.length+'</td><td>'+
+          (scores.reduce((a,b)=>a+b,0)/scores.length).toFixed(1)+'%</td></tr>';
+      }).join('') || '<tr><td colspan="4">No linked academic assessments for this term.</td></tr>';
+    }
 
-      if (!activeTeachers.length) { showToast('No active teachers found', 'error'); return; }
-
-      let html = `
-        <div class="form-group"><label>Date</label><input type="date" id="ta_date" value="${today}"></div>
-        <div style="font-size:0.85em;color:#666;margin-bottom:10px;">Total: ${activeTeachers.length} active teachers</div>
-        ${activeTeachers.map(t => `
-          <div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #eee;flex-wrap:wrap;">
-            <span style="flex:1;min-width:150px;font-size:0.8em;">${t.name}</span>
-            <select id="ta_status_${t.id}" style="width:100px;padding:4px;font-size:0.8em;">
-              <option value="Present">Present</option>
-              <option value="Absent">Absent</option>
-              <option value="Late">Late</option>
-              <option value="Leave">On Leave</option>
-            </select>
-            <input type="text" id="ta_reason_${t.id}" placeholder="Reason" style="width:120px;padding:4px;font-size:0.8em;">
-          </div>
-        `).join('')}
-        <button class="btn btn-success" onclick="saveTeacherAttendance()" style="width:100%;margin-top:16px;">💾 Save Teachers Attendance</button>
-      `;
-      openModal('📅 Teachers Attendance', html);
+    function staffEscape(value) {
+      return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function staffCanView() { return MaraStaffAttendance.canView(currentUser?.role); }
+    function staffCanEdit() { return MaraStaffAttendance.canEdit(currentUser?.role); }
+    function staffClock() {
+      const now = new Date();
+      return String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+    }
+    window.setStaffClock = function(button, kind) {
+      const input = button.closest('.staff-register-row')?.querySelector('[data-staff-' + kind + ']');
+      if (input) input.value = staffClock();
     };
-
+    function staffTeachers() { return teachersCache.filter(MaraStaffAttendance.isTeacher); }
+    let staffStatusFilter = '';
+    window.setStaffStatusFilter = function(status) {
+      staffStatusFilter = staffStatusFilter === status ? '' : status;
+      renderTeacherAttendance();
+    };
+    window.showTeacherAttendanceModal = function(date = localAttendanceDate()) {
+      if (!staffCanEdit()) { showToast('You cannot edit staff attendance', 'error'); return; }
+      const teachers = staffTeachers();
+      if (!teachers.length) { showToast('No active teaching staff found', 'error'); return; }
+      const rows = teachers.map(t => {
+        const existing = teacherAttCache.find(a => a.teacherId === t.id && a.date === date);
+        return '<div class="staff-register-row" style="display:grid;grid-template-columns:minmax(95px,1fr) repeat(3,minmax(75px,1fr));gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid #ddd">' +
+          '<b>' + staffEscape(t.name) + '</b><select data-staff-status="' + staffEscape(t.id) + '">' +
+          [['','Unmarked'],['Present','Present'],['Late','Late'],['Absent','Absent'],['Leave','Approved leave']].map(([v,label]) =>
+            '<option value="' + v + '"' + (existing?.status === v ? ' selected' : '') + '>' + label + '</option>').join('') +
+          '</select><div><input aria-label="Arrival" type="time" data-staff-arrival="' + staffEscape(t.id) + '" value="' + staffEscape(existing?.arrival || '') + '">' +
+          '<button type="button" class="btn btn-sm" onclick="setStaffClock(this,\'arrival\')">Now</button></div>' +
+          '<div><input aria-label="Departure" type="time" data-staff-departure="' + staffEscape(t.id) + '" value="' + staffEscape(existing?.departure || '') + '">' +
+          '<button type="button" class="btn btn-sm" onclick="setStaffClock(this,\'departure\')">Now</button></div></div>';
+      }).join('');
+      openModal('Daily teacher attendance', '<div class="form-group"><label>Date</label><input type="date" id="ta_date" value="' + staffEscape(date) + '" onchange="showTeacherAttendanceModal(this.value)"></div>' +
+        '<div class="small">Teacher · Status · Arrival · Departure</div>' + rows +
+        '<div class="form-group" style="margin-top:14px"><label>Register marker initials *</label><input id="ta_initials" maxlength="5" placeholder="e.g. JN" required></div>' +
+        '<p class="small">Choose approved leave only after approval. Unmarked rows are left unchanged.</p>' +
+        '<button class="btn btn-success" onclick="saveTeacherAttendance()" style="width:100%">Save register</button>');
+    };
     window.saveTeacherAttendance = async function() {
-      const date = document.getElementById('ta_date').value;
-      if (!date) { showToast('Please select a date', 'error'); return; }
-
-      const activeTeachers = teachersCache.filter(t => t.status === 'Active');
-
+      if (!staffCanEdit()) { showToast('You cannot edit staff attendance', 'error'); return; }
+      const date = document.getElementById('ta_date')?.value;
+      const initials = document.getElementById('ta_initials')?.value.trim().toUpperCase();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !/^[A-Z0-9]{2,5}$/.test(initials || '')) {
+        showToast('Enter a date and 2–5 register marker initials', 'error'); return;
+      }
+      const rows = [];
+      for (const t of staffTeachers()) {
+        const find = attr => [...document.querySelectorAll('[' + attr + ']')].find(el => el.getAttribute(attr) === t.id)?.value || '';
+        const status = find('data-staff-status'), arrival = find('data-staff-arrival'), departure = find('data-staff-departure');
+        if (!status) continue;
+        if (!MaraStaffAttendance.statuses.includes(status) ||
+          (['Present','Late'].includes(status) && !arrival) || (arrival && departure && departure < arrival)) {
+          showToast('Check arrival and departure times for ' + t.name, 'error'); return;
+        }
+        const existing = teacherAttCache.find(a => a.teacherId === t.id && a.date === date);
+        const data = {teacherId:t.id, date, status, arrival:['Present','Late'].includes(status) ? arrival : '',
+          departure:['Present','Late'].includes(status) ? departure : '', approvedLeave:status === 'Leave',
+          markedBy:currentUser?.fullName || currentUser?.email || '', markerInitials:initials,
+          markedByUid:auth.currentUser.uid};
+        if (existing && ['status','arrival','departure','approvedLeave','markerInitials'].every(k => (existing[k] ?? '') === data[k])) continue;
+        rows.push({id:existing?.id || t.id + '_' + date, existing, data});
+      }
+      if (!rows.length) { showToast('No attendance changes to save', 'info'); return; }
       try {
-        const promises = [];
-        activeTeachers.forEach(t => {
-          const statusEl = document.getElementById('ta_status_' + t.id);
-          if (!statusEl) return;
-          const reasonEl = document.getElementById('ta_reason_' + t.id);
-          const status = statusEl.value;
-          const reason = (status === 'Absent' || status === 'Leave') ? (reasonEl?.value || '') : '';
-          const id = `${t.id}_${date}`;
-          promises.push(setDoc(doc(db, 'teacherAttendance', id), {
-            teacherId: t.id,
-            date,
-            status,
-            reason,
-            markedBy: currentUser?.fullName || currentUser?.email || 'unknown'
-          }));
-        });
-
-        await Promise.all(promises);
-        showToast(`✅ Teachers attendance saved for ${activeTeachers.length} teachers`);
-        closeModal();
-      } catch (err) { showToast('Error: ' + err.message, 'error'); }
+        for (let i=0; i<rows.length; i+=200) {
+          const batch = writeBatch(db);
+          for (const row of rows.slice(i,i+200)) {
+            batch.set(doc(db,'teacherAttendance',row.id), {...row.data, updatedAt:serverTimestamp()}, {merge:true});
+            const snapshot = r => r ? {status:r.status || '', arrival:r.arrival || '', departure:r.departure || '', markerInitials:r.markerInitials || ''} : null;
+            batch.set(doc(collection(db,'teacherAttendanceHistory')), {attendanceId:row.id, teacherId:row.data.teacherId,
+              date, before:snapshot(row.existing), after:snapshot(row.data), changedByUid:auth.currentUser.uid,
+              markerInitials:initials, changedAt:serverTimestamp()});
+          }
+          await batch.commit();
+        }
+        closeModal(); showToast('Staff attendance saved');
+      } catch (err) { showToast('Could not save attendance: ' + err.message, 'error'); }
     };
-
-    window.deleteTeacherAttendance = async function(id) {
-      if (!confirm('Delete this teachers attendance record?')) return;
-      try { await deleteDoc(doc(db, 'teacherAttendance', id)); showToast('Record deleted'); } catch (err) { showToast('Error: ' + err.message, 'error'); }
-    };
+    function staffPeriodRange() {
+      const mode = document.getElementById('staffPeriod').value;
+      const month = document.getElementById('staffMonth').value || localAttendanceDate().slice(0,7);
+      if (mode === 'term') return {start:document.getElementById('staffStart').value, end:document.getElementById('staffEnd').value};
+      const [year,m] = month.split('-').map(Number);
+      return {start:month + '-01', end:month + '-' + String(new Date(year,m,0).getDate()).padStart(2,'0')};
+    }
     // ============================================================
     // MAINTENANCE
     // ============================================================
@@ -4223,32 +4361,62 @@ function renderSuspensions() {
     }
 
     function renderTeacherAttendance() {
-      const date = document.getElementById('teacherAttDate').value;
-      const teacherFilter = document.getElementById('teacherAttFilter').value;
-
-      if (!date) document.getElementById('teacherAttDate').value = new Date().toISOString().split('T')[0];
-
-      let filtered = teacherAttCache;
-      if (date) filtered = filtered.filter(a => a.date === date);
-      if (teacherFilter) filtered = filtered.filter(a => a.teacherId === teacherFilter);
-
-      document.getElementById('teacherAttendanceBody').innerHTML = filtered.map(a => {
-        const teacher = teachersCache.find(t => t.id === a.teacherId);
-        return `
-          <tr>
-            <td>${formatDate(a.date)}</td>
-            <td>${teacher?.name || 'Unknown'}</td>
-            <td>${getStaffTypeBadge(teacher?.type)}</td>
-            <td><span class="badge ${a.status === 'Present' ? 'badge-success' : a.status === 'Absent' ? 'badge-danger' : 'badge-warning'}">${a.status}</span></td>
-            <td>${a.reason || '-'}</td>
-            <td>-</td>
-            <td>-</td>
-            <td>${a.markedBy || '-'}</td>
-            <td><button class="btn btn-danger btn-sm" onclick="deleteTeacherAttendance('${a.id}')">Del</button></td>
-          </tr>
-        `;
-      }).join('') || '<tr><td colspan="9" style="text-align:center;color:#999;padding:20px;">No teachers attendance records found</td></tr>';
+      if (!staffCanView() && currentUser?.role !== 'teacher') return;
+      const dateEl = document.getElementById('teacherAttDate'), monthEl = document.getElementById('staffMonth');
+      if (!dateEl.value) dateEl.value = localAttendanceDate();
+      if (!monthEl.value) monthEl.value = localAttendanceDate().slice(0,7);
+      const term = document.getElementById('staffPeriod').value === 'term';
+      document.getElementById('staffMonthGroup').hidden = term;
+      document.getElementById('staffStartGroup').hidden = !term;
+      document.getElementById('staffEndGroup').hidden = !term;
+      document.getElementById('addTeacherAttBtn').style.display = staffCanEdit() ? '' : 'none';
+      const teachers = staffTeachers();
+      const daily = teachers.map(t => ({teacher:t, record:teacherAttCache.find(a => a.teacherId === t.id && a.date === dateEl.value)}));
+      const counts = ['Present','Late','Absent','Leave','Unmarked'].map(status => ({
+        status, count:daily.filter(r => (r.record?.status || 'Unmarked') === status).length
+      }));
+      const colors = ['#047857','#b45309','#b91c1c','#1d4ed8','#475569'];
+      document.getElementById('staffAttendanceCards').innerHTML = counts.map((r,i) =>
+        '<button class="director-summary-card" style="--director-card:' + colors[i] + '" onclick="setStaffStatusFilter(\'' + r.status + '\')">' +
+        '<span class="director-value">' + r.count + '</span><span class="director-label">' + (r.status === 'Leave' ? 'Approved leave' : r.status) +
+        '</span><span class="director-detail">Select to filter</span></button>').join('');
+      const filter = document.getElementById('teacherAttFilter'), selected = filter.value;
+      filter.innerHTML = '<option value="">All Teachers</option>' + teachers.map(t => '<option value="' + staffEscape(t.id) + '">' + staffEscape(t.name) + '</option>').join('');
+      filter.value = teachers.some(t => t.id === selected) ? selected : '';
+      const visible = daily.filter(r => (!filter.value || r.teacher.id === filter.value) && (!staffStatusFilter || (r.record?.status || 'Unmarked') === staffStatusFilter));
+      document.getElementById('teacherAttendanceBody').innerHTML = visible.map(({teacher:t,record:a}) =>
+        '<tr><td>' + staffEscape(dateEl.value) + '</td><td>' + staffEscape(t.name) + '</td><td>' + staffEscape(a?.arrival || '—') +
+        '</td><td>' + staffEscape(a?.departure || '—') + '</td><td>' + staffEscape(a?.status || 'Unmarked') +
+        '</td><td>' + staffEscape(a?.markedBy || '—') + '</td><td>' + staffEscape(a?.markerInitials || '—') + '</td></tr>').join('') ||
+        '<tr><td colspan="7">No matching records.</td></tr>';
+      document.getElementById('staffHistoryBody').innerHTML = staffHistoryCache.filter(r => r.date === dateEl.value).map(r =>
+        '<tr><td>'+staffEscape(r.date)+'</td><td>'+staffEscape(teachers.find(t=>t.id===r.teacherId)?.name || 'Unknown')+
+        '</td><td>'+staffEscape(r.before?.status || 'New')+'</td><td>'+staffEscape(r.after?.status || '—')+
+        '</td><td>'+staffEscape(r.markerInitials || '—')+'</td></tr>').join('') || '<tr><td colspan="5">No changes recorded for this date.</td></tr>';
+      const range = staffPeriodRange(), body = document.getElementById('staffRankingsBody');
+      if (!range.start || !range.end || range.start > range.end) { body.innerHTML = '<tr><td colspan="8">Choose valid term dates.</td></tr>'; return; }
+      body.innerHTML = MaraStaffAttendance.summarize(teachers,teacherAttCache,range.start,range.end).map(r =>
+        '<tr><td>' + (r.rank ?? '—') + '</td><td>' + staffEscape(r.teacher.name) + '</td>' +
+        ['Present','Late','Absent','Leave'].map(s => '<td>' + r.counts[s] + '</td>').join('') +
+        '<td>' + (r.rate === null ? '—' : r.rate.toFixed(1) + '%') + '</td><td>' +
+        (r.punctuality === null ? '—' : r.punctuality.toFixed(1) + '%') + '</td></tr>').join('') || '<tr><td colspan="8">No active teachers.</td></tr>';
     }
+    window.printStaffAttendance = function() {
+      if (!staffCanView()) return;
+      const range = staffPeriodRange();
+      if (!range.start || !range.end || range.start > range.end) { showToast('Choose valid dates', 'error'); return; }
+      const rows = MaraStaffAttendance.summarize(staffTeachers(),teacherAttCache,range.start,range.end);
+      const win = window.open('', '_blank');
+      if (!win) { showToast('Allow pop-ups to print', 'error'); return; }
+      win.document.write('<!doctype html><html><head><title>Staff attendance</title><style>body{font:12pt Arial;color:#17324d}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:6px}@page{size:A4;margin:12mm}</style></head><body>' +
+        '<h1>Mara Christian High School</h1><h2>Staff attendance rankings</h2><p>' + staffEscape(range.start) + ' to ' + staffEscape(range.end) +
+        '</p><table><tr><th>Rank</th><th>Teacher</th><th>Present</th><th>Late</th><th>Absent</th><th>Leave</th><th>Attendance</th><th>Punctuality</th></tr>' +
+        rows.map(r => '<tr><td>' + (r.rank ?? '—') + '</td><td>' + staffEscape(r.teacher.name) + '</td>' +
+          ['Present','Late','Absent','Leave'].map(s => '<td>' + r.counts[s] + '</td>').join('') + '<td>' +
+          (r.rate === null ? '—' : r.rate.toFixed(1)+'%') + '</td><td>' + (r.punctuality === null ? '—' : r.punctuality.toFixed(1)+'%') + '</td></tr>').join('') +
+        '</table><p>Leave and unrecorded days are excluded from attendance rates.</p></body></html>');
+      win.document.close(); win.focus(); setTimeout(() => win.print(),300);
+    };
 
     function renderMaintenance() {
       const classFilter = document.getElementById('maintenanceClassFilter').value;
@@ -6678,6 +6846,13 @@ function printAnalytics() {
       if (!currentUser) return;
       const role = currentUser?.role || '';
       const isAdmin = role === 'admin';
+      if (role === 'teacher') {
+        document.querySelectorAll('#sidebar .nav-item').forEach(item => {
+          item.style.display = ['dashboard','teacherPerformance'].includes(item.dataset.tab) ? 'flex' : 'none';
+        });
+        document.querySelectorAll('#sidebar .sidebar-section').forEach(section => section.style.display = 'none');
+        return;
+      }
       document.getElementById('appContainer').classList.toggle('director-no-sidebar', role === 'director');
       document.getElementById('archiveClearRecordsBtn').style.display = isAdmin ? 'inline-flex' : 'none';
       if (CLINIC_PORTAL_ROLES.includes(role)) {
@@ -6686,6 +6861,8 @@ function printAnalytics() {
         return;
       }
       document.querySelectorAll('#sidebar .nav-item:not(#usersNav):not(#auditNav):not(#registrationsNav):not(#feesNav)').forEach(item => { item.style.display = 'flex'; });
+      document.getElementById('teacherPerformanceNav').style.display = 'none';
+      document.querySelector('[data-tab="teacherAttendance"]').style.display = staffCanView() ? 'flex' : 'none';
       document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { if (section.id !== 'adminSection' && section.id !== 'financeSection') section.style.display = ''; });
 
       document.getElementById('adminSection').style.display = (isAdmin || role === 'director') ? 'block' : 'none';
@@ -6721,7 +6898,7 @@ function printAnalytics() {
 
       if (isAdmin || isPrincipal) return true;
       if (isSecretary && (tab === 'students' || tab === 'grades')) return true;
-      if (isTeacher && (tab === 'students' || tab === 'grades' || tab === 'attendance')) return true;
+      if (isTeacher) return false;
       if (isClinician && tab === 'clinic') return true;
       if (role === 'maintenance' && tab === 'maintenanceDept') return true;
       return false;
@@ -6738,7 +6915,7 @@ function printAnalytics() {
 
       if (isAdmin || isPrincipal) return true;
       if (isSecretary && (tab === 'students' || tab === 'grades')) return true;
-      if (isTeacher && (tab === 'students' || tab === 'grades' || tab === 'attendance')) return true;
+      if (isTeacher) return false;
       if (isClinician && tab === 'clinic') return true;
       if (role === 'maintenance' && (tab === 'maintenance' || tab === 'maintenanceDept')) return true;
       return false;
@@ -6755,7 +6932,7 @@ function printAnalytics() {
 
       if (isAdmin || isPrincipal) return true;
       if (isSecretary && (tab === 'students' || tab === 'grades')) return true;
-      if (isTeacher && (tab === 'students' || tab === 'grades' || tab === 'attendance')) return true;
+      if (isTeacher) return false;
       if (isClinician && tab === 'clinic') return true;
       return false;
     }
@@ -6765,6 +6942,7 @@ function printAnalytics() {
     // ============================================================
     function startListeners() {
       if (isTestMode) return;
+      if (currentUser?.role === 'teacher') { startTeacherSelfListeners(); return; }
       if (canSendParentNotices() && auth.currentUser) {
         unsubscribers.push(onSnapshot(doc(db, 'smsBatches', auth.currentUser.uid), snap => {
           smsBatchState = snap.exists() ? snap.data() : null; smsBatchLoaded = true;
@@ -6865,8 +7043,12 @@ function printAnalytics() {
         refreshCurrentView();
       }));
 
-      unsubscribers.push(onSnapshot(collection(db, 'teacherAttendance'), (snap) => {
+      if (staffCanView()) unsubscribers.push(onSnapshot(collection(db, 'teacherAttendance'), (snap) => {
         teacherAttCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
+        refreshCurrentView();
+      }));
+      if (staffCanView()) unsubscribers.push(onSnapshot(collection(db, 'teacherAttendanceHistory'), snap => {
+        staffHistoryCache = snap.docs.map(d => ({id:d.id,...d.data()}));
         refreshCurrentView();
       }));
 
@@ -7243,6 +7425,11 @@ function printAnalytics() {
     // ============================================================
     window.showTab = function(tabName) {
       const role = currentUser?.role || '';
+      if ((role === 'teacher' && !['dashboard','teacherPerformance'].includes(tabName)) ||
+          (tabName === 'teacherPerformance' && role !== 'teacher' && !staffCanView()) ||
+          (tabName === 'teacherAttendance' && !staffCanView())) {
+        showToast('You do not have access to that section', 'error'); return;
+      }
       if (tabName === 'parentAnnouncements' && role !== 'admin') return;
       if (tabName === 'parentNotifications' && !['admin','finance'].includes(role)) return;
       const financeOnly = role === 'finance';
@@ -7299,6 +7486,7 @@ function printAnalytics() {
     case 'prefects': renderPrefects(); break;
     case 'teachers': renderTeachers(); break;
     case 'teacherAttendance': renderTeacherAttendance(); break;
+    case 'teacherPerformance': renderTeacherPerformance(); break;
     case 'maintenance': renderMaintenance(); break;
     case 'maintenanceDept': renderMaintenanceDept(); break;
     case 'analytics': renderAnalytics(); break;
@@ -7314,6 +7502,7 @@ function printAnalytics() {
     // REFRESH DATA FUNCTION
     // ============================================================
     window.refreshData = function() {
+      if (currentUser?.role === 'teacher') { refreshCurrentView(); showToast('Performance refreshed'); return; }
       if (currentUser?.role === 'finance') { renderFees(); showToast('Fee records refreshed'); return; }
       showToast('🔄 Refreshing data...', 'info');
       
@@ -7467,7 +7656,8 @@ const filteredGrades = filterGradesByYear(gradesCache);
       const isDirectorDashboard = role === 'director';
       const isFinanceDashboard = role === 'finance';
       const isClinicDashboard = CLINIC_PORTAL_ROLES.includes(role);
-      const isScopedPortalDashboard = isFinanceDashboard || isClinicDashboard;
+      const isTeacherDashboard = role === 'teacher';
+      const isScopedPortalDashboard = isFinanceDashboard || isClinicDashboard || isTeacherDashboard;
       renderFinanceDashboardAccounts();
       const currentFeeAccounts = feeAccountsCache.filter(account => account.active !== false && !isFinanceExcludedClass(account.class));
       const directorFees = currentFeeAccounts.reduce((totals, account) => {
@@ -7485,7 +7675,9 @@ const filteredGrades = filterGradesByYear(gradesCache);
       const dashboardHint = document.querySelector('#dashboardMainStatsCard .card-header span');
       if (dashboardHint) dashboardHint.textContent = isDirectorDashboard || isScopedPortalDashboard ? 'Select a card to open your section' : 'Select a card to open its section or filtered view';
 
-      if (isFinanceDashboard) {
+      if (isTeacherDashboard) {
+        dashboardStats.innerHTML = '<button class="director-summary-card" style="--director-card:linear-gradient(135deg,#047857,#0e7490)" onclick="showTab(\'teacherPerformance\')"><span class="director-icon">📈</span><span class="director-label">My Performance</span><span class="director-detail">View your attendance and academic results</span></button>';
+      } else if (isFinanceDashboard) {
         dashboardStats.innerHTML = `<button class="director-summary-card" style="--director-card:linear-gradient(135deg,#1d4ed8,#38bdf8);" onclick="showTab('fees')"><span class="director-icon">💳</span><span class="director-value">${formatKES(directorFees.charged)}</span><span class="director-label">School Fees</span><span class="director-detail">${currentFeeAccounts.length} student accounts · open fee records</span></button>`;
       } else if (isClinicDashboard) {
         dashboardStats.innerHTML = `<button class="director-summary-card" style="--director-card:linear-gradient(135deg,#7e22ce,#d946ef);" onclick="showTab('clinic')"><span class="director-icon">🏥</span><span class="director-value">${clinicCache.length}</span><span class="director-label">Clinic Visits</span><span class="director-detail">Open clinical records</span></button>`;
@@ -7497,6 +7689,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#b91c1c,#fb7185);" onclick="showTab('warnings')"><span class="director-icon">⚖️</span><span class="director-value">${warningsCache.length + suspensionsCache.length + expulsionsCache.length}</span><span class="director-label">Disciplinary Cases</span><span class="director-detail">${warningsCache.length} warnings · ${suspensionsCache.length} suspensions · ${expulsionsCache.length} expulsions</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#047857,#34d399);" onclick="showTab('attendance')"><span class="director-icon">✅</span><span class="director-value">${presentToday}</span><span class="director-label">Attendance</span><span class="director-detail">Students present today</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#0e7490,#22d3ee);" onclick="showTab('teachers')"><span class="director-icon">👥</span><span class="director-value">${teachersCache.filter(t => t.status === 'Active').length}</span><span class="director-label">Staff</span><span class="director-detail">View staff records</span></button>
+          <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#047857,#34d399);" onclick="showTab('teacherAttendance')"><span class="director-icon">📅</span><span class="director-label">Teacher Attendance</span><span class="director-detail">View daily register and rankings</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#7e22ce,#d946ef);" onclick="showTab('clinic')"><span class="director-icon">🏥</span><span class="director-value">${new Set(clinicCache.map(r => r.studentId || r.studentName || r.student || "record-" + r.id)).size}</span><span class="director-label">Clinic Patients</span><span class="director-detail">View clinic records</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#1e40af,#818cf8);" onclick="showTab('grades')"><span class="director-icon">📚</span><span class="director-value">${gradeCount > 0 ? avgGrade + '%' : 'N/A'}</span><span class="director-label">Academics</span><span class="director-detail">${gradeCount} grade records · open grades</span></button>
           <button class="director-summary-card" style="--director-card:linear-gradient(135deg,#a16207,#facc15);" onclick="showTab('maintenance')"><span class="director-icon">🛠️</span><span class="director-value">${pendingMaintenance}</span><span class="director-label">Maintenance</span><span class="director-detail">Pending requests · open maintenance</span></button>
@@ -7510,6 +7703,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
         <div class="stat-card" style="border-top-color:#2e86c1;" onclick="showTab('grades')"><span class="stat-icon">📊</span><div class="stat-number">${gradeCount > 0 ? avgGrade + '%' : 'N/A'}</div><div class="stat-label">Avg Grade</div><div class="click-hint">Click to view</div></div>
         ${canManageFees() ? `<div class="stat-card" style="border-top-color:#1d4ed8;" onclick="showTab('fees')"><span class="stat-icon">💳</span><div class="stat-number">${formatFeeBalance(directorFees.balance)}</div><div class="stat-label">School Fees Balance</div><div class="click-hint">Click to view</div></div>` : ''}
         <div class="stat-card" style="border-top-color:#0e7490;" onclick="showTab('teachers')"><span class="stat-icon">👥</span><div class="stat-number">${teachersCache.filter(t => t.status === 'Active').length}</div><div class="stat-label">Staff</div><div class="click-hint">Click to view</div></div>
+        ${staffCanView() ? '<div class="stat-card" style="border-top-color:#047857" onclick="showTab(\'teacherAttendance\')"><span class="stat-icon">📅</span><div class="stat-label">Teacher Attendance</div><div class="click-hint">Register and rankings</div></div>' : ''}
         <div class="stat-card" style="border-top-color:#f39c12;" onclick="showTab('warnings')"><span class="stat-icon">⚠️</span><div class="stat-number">${warningsCache.length}</div><div class="stat-label">Warnings</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#e74c3c;" onclick="showTab('suspensions')"><span class="stat-icon">🚫</span><div class="stat-number">${suspensionsCache.length}</div><div class="stat-label">Suspensions</div><div class="click-hint">Click to view</div></div>
         <div class="stat-card" style="border-top-color:#c0392b;" onclick="showTab('expulsions')"><span class="stat-icon">❌</span><div class="stat-number">${expulsionsCache.length}</div><div class="stat-label">Expulsions</div><div class="click-hint">Click to view</div></div>
