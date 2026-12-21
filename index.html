@@ -1268,15 +1268,15 @@
                   <button type="button" id="noticeCopyShared" class="btn btn-secondary">Copy shared message</button>
                   <button type="button" id="noticeCopyNumbers" class="btn btn-secondary">Copy selected numbers</button>
                   <button type="button" id="noticeExportContacts" class="btn btn-secondary">Download selected contacts</button>
-                  <button type="button" id="noticeSendBatch" class="btn btn-primary">Send batch to Android</button>
+                  <button type="button" id="noticeSendBatch" class="btn btn-primary">Queue SMS batch</button>
                   <button type="button" id="noticeCancelBatch" class="btn btn-secondary" style="display:none;">Cancel queued batch</button>
                 </div>
-                <p><a href="https://github.com/johnkimaninyoro-spec/students-management-system/raw/refs/heads/main/android-sms-companion/Mara-SMS-Companion.apk">Download Android SMS Companion</a></p>
-                <p style="font-size:0.9em;color:#526474;">Sign in to the companion with the same school account. Select recipients, enter one shared message and send the batch to Android. Confirm once on the phone. SMS charges apply per message.</p>
+                <p><a href="https://github.com/johnkimaninyoro-spec/students-management-system/raw/refs/heads/main/windows-sms-companion/Mara-SMS-Companion-Windows.zip">Download Windows SMS Companion (preview)</a> · <a href="https://github.com/johnkimaninyoro-spec/students-management-system/raw/refs/heads/main/android-sms-companion/Mara-SMS-Companion.apk">Download Android SMS Companion</a></p>
+                <p style="font-size:0.9em;color:#526474;">Sign in to the companion with the same school account. Queue one shared message, then review and confirm in the Windows or Android companion. Windows requires an SMS-capable USB modem with an AT command port. SMS charges apply per segment.</p>
                 <p id="noticeBatchStatus" aria-live="polite">No SMS batch queued.</p>
                 <p style="font-size:0.9em;color:#526474;">For WhatsApp, download the contacts, import them into your phone, then create a broadcast list in WhatsApp and paste the shared message. Each list supports up to 256 contacts. Parents must have the school number saved. Broadcast lists are unavailable on WhatsApp for Windows or Web. Phone Link does not support group messages. On Android, open this page to try the bulk SMS composer. Choose individual mass texts if your messaging app offers that option. Group messages may reveal recipients’ numbers. SMS charges may apply.</p>
               </div>
-              <p id="noticeHelp" style="color:#526474;font-size:0.9em;">Sending is manual, one parent at a time. Use Next student after sending. SMS uses your phone's bundle or airtime. WhatsApp requires internet. On Windows, if Open SMS app does not open Phone Link, copy the phone number and message into Phone Link. Pair your phone with Phone Link first.</p>
+              <p id="noticeHelp" style="color:#526474;font-size:0.9em;">For batch SMS, use the Windows or Android companion. For manual sending, use Next student after sending. SMS uses your phone's bundle or airtime. WhatsApp requires internet. On Windows, if Open SMS app does not open Phone Link, copy the phone number and message into Phone Link. Pair your phone with Phone Link first.</p>
             </div>
           </div>
         </div>
@@ -7296,7 +7296,7 @@ function printAnalytics() {
           batchId: crypto.randomUUID(), status: 'queued', claim: '', phones, message,
           total: phones.length, sent: 0, failed: 0, unknown: 0, createdAt: serverTimestamp()
         });
-        showToast('Batch queued. Open the Android companion to confirm sending.');
+        showToast('Batch queued. Open your SMS companion to confirm sending.');
       } catch (error) { showToast('Could not queue SMS: ' + error.message, 'error'); }
       finally { renderSmsBatchStatus(); }
     }
