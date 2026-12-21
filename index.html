@@ -5617,8 +5617,18 @@ function printAnalytics() {
     function feeChargeForYear(account, year, term) {
       if (feeIsExempt(account, year)) return 0;
       const base = feeBaseYear(account);
-      const charges = year === base ? (account?.feesByTerm || {}) : (account?.feesByYear?.[year] || {});
-      return Number(charges[term]) || 0;
+      if (year < base) return 0;
+      // Each term inherits the most recent explicitly set charge. A saved zero
+      // remains an override, and receipts are never copied between years.
+      const priorYears = Object.keys(account?.feesByYear || {}).map(Number)
+        .filter(y => Number.isInteger(y) && y > base && y <= year)
+        .sort((a,b) => b-a);
+      for (const y of priorYears) {
+        const charges = account.feesByYear[y];
+        if (charges && Object.prototype.hasOwnProperty.call(charges, term) && charges[term] != null)
+          return Number(charges[term]) || 0;
+      }
+      return Number(account?.feesByTerm?.[term]) || 0;
     }
     function feeReceiptYear(payment, account) {
       return Number(payment?.feeYear) || feeBaseYear(account);
@@ -5994,7 +6004,7 @@ function printAnalytics() {
         '<button class="btn btn-secondary" style="align-self:end;margin-bottom:16px;" onclick="useFeeSchedule(\'' + escapeFeeText(account.id) + '\')">Use scheduled fee</button>' +
         '<button class="btn btn-primary" style="align-self:end;margin-bottom:16px;" onclick="saveFeeCharges(\'' + escapeFeeText(account.id) + '\')">Save term charges</button></div>' +
         (feeScheduleFor(account, defaultTerm) ? '<p>Schedule: ' + formatKES(feeScheduleFor(account, defaultTerm).full) + ' total; ' + formatKES(feeScheduleFor(account, defaultTerm).opening) + ' due on opening day' + (defaultTerm === 'Term 3' ? '' : '; ' + formatKES(feeScheduleFor(account, defaultTerm).remainder) + ' due on return from midterm') + '.</p>' : '<p>No standard fee schedule for this class.</p>') +
-        '<p style="color:#777;font-size:0.85em;">Existing charges without a term remain in Unassigned / older entries.</p></div>' : '') +
+        '<p style="color:#777;font-size:0.85em;">Each term uses the latest saved fee structure from an earlier year until you set a new amount. Payments and arrears remain within their academic year. Existing charges without a term remain in Unassigned / older entries.</p></div>' : '') +
         (currentUser?.role === 'finance' && !feeIsExempt(account, selectedYear) ? '<div class="profile-section"><h4>Record a payment (KES) · ' + selectedYear + '</h4>' +
         '<div class="form-row"><div class="form-group"><label>Term</label><select id="feePaymentTerm" data-account="' + escapeFeeText(account.id) + '" onchange="previewFeeAllocation(this.dataset.account)">' + FEE_TERMS.map(term => '<option value="' + term + '" ' + (term === defaultTerm ? 'selected' : '') + '>' + term + '</option>').join('') + '</select></div>' +
         '<div class="form-group"><label>Amount received</label><input type="number" min="0.01" step="0.01" id="feePaymentAmount" data-account="' + escapeFeeText(account.id) + '" oninput="previewFeeAllocation(this.dataset.account)" placeholder="e.g. 5000"></div>' +
@@ -6089,6 +6099,11 @@ function printAnalytics() {
         if (year !== feeBaseYear(account)) {
           const feesByYear = { ...(account.feesByYear || {}), [year]: { ...(account.feesByYear?.[year] || {}), [term]: amount } };
           await updateDoc(doc(db, 'feeAccounts', studentId), { feeBaseYear: feeBaseYear(account), feesByYear, updatedAt: serverTimestamp() });
+          feeAccountsCache = feeAccountsCache.map(item => item.id === studentId ? { ...item, feesByYear } : item);
+          const termFilter = document.getElementById('feeTermFilter');
+          if (termFilter) termFilter.value = term;
+          window.renderFees();
+          window.openFinanceAccount(studentId);
           showToast('Fee charges saved for ' + year);
           return;
         }
