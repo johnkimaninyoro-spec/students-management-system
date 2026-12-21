@@ -1,16 +1,21 @@
 MARA SMS COMPANION FOR WINDOWS
-Preview release
+Preview — Windows Cellular and USB modem
 
-Requires Windows with .NET Framework 4.8 and an SMS-capable USB GSM/LTE modem that exposes a standard AT command COM port and supports 3GPP PDU mode. A SIM with SMS service and sufficient airtime or bundles is required. Many internet-only or web-interface dongles do not expose this port. The built-in Intel XMM modem is not verified with this app.
+Requires Windows 10/11 with .NET Framework 4.8. For the built-in SIM, Windows must expose a ready SMS device. A SIM with SMS service and sufficient airtime or an SMS bundle is required.
 
-1. Extract the ZIP and open Mara-SMS-Companion-Windows.exe. This preview is unsigned. Check the source and published SHA-256 before running. Follow your organization's Windows security guidance.
-2. Connect the modem and SIM. In Device Manager, identify the modem's AT command COM port. Do not select an unrelated serial device.
-3. Sign in with an approved school admin or finance account.
-4. Select that COM port and choose Check modem (no SMS). This checks the modem, SIM readiness and PDU mode.
+1. Extract the ZIP and open Mara-SMS-Companion-Windows.exe. This preview is unsigned. Follow your organization's Windows security guidance.
+2. Leave SMS connection on Windows cellular / built-in SIM.
+3. Click Check modem (no SMS). Continue only when Windows SMS modem is ready.
+4. Sign in with an approved school admin or finance account.
 5. On the school website, open Parent Notifications, select students, enter one shared message and queue the SMS batch.
-6. In the Windows companion choose Check for batch, review, then confirm sending. Keep the window and modem connected.
-7. Check progress on the website. SMS charges apply per segment. Messages marked uncertain are never automatically retried. A modem submission is not a delivery receipt.
+6. In the companion choose Check for batch, review the recipient count and message, then confirm sending.
+7. Keep the app open and the cellular connection available. Check progress on the website.
 
-Start with one consenting recipient. The preview has passed encoding self-tests, but no physical USB modem or live SMS has been tested. If a batch pauses, check the modem before resuming. The companion supports plain text and rejects emoji.
+SMS charges apply per segment. Sent means Windows accepted the submission, and does not guarantee delivery. Uncertain attempts are never automatically retried. Review uncertain results before sending again.
 
-Executable SHA-256: 91CEF04476D29F89167BDAEA8A88638CD8D34DC6CBFBAFF93E3617767281BA62
+The USB modem / COM port option remains available for compatible AT-command modems. Do not select unrelated computer management ports. This preview supports plain text and rejects emoji.
+
+Build from source with build.ps1. The build downloads Microsoft's Windows SDK reference package if no SDK reference path is provided. No SDK is needed to run the app.
+
+Executable SHA-256: 3A369A29423C994691DF532C1790A7FBE3A9037EEC38C9BEED3E06E07BE78F01
+

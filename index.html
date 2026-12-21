@@ -1180,47 +1180,28 @@
         <div class="tab-content" id="tab-analytics">
           <div class="card">
             <div class="card-header">
-              <h2>📈 Analytics & Charts</h2>
+              <div><h2>Advanced Analytics</h2><p style="color:#526474;margin:4px 0;">Academic performance and attendance insights.</p></div>
               <div class="share-btn-group no-print">
-                <button class="btn btn-print btn-sm" onclick="printTab('analytics')">🖨️ Print</button>
-                <button class="btn btn-share btn-sm" onclick="shareTab('analytics')">📤 Share</button>
-                <button class="btn btn-success" id="analyticsLoadBtn" onclick="loadAnalyticsData()" style="font-size:0.9em;">
-                  📊 Load Data
-                </button>
+                <button class="btn btn-print btn-sm" onclick="printTab('analytics')">Print report</button>
+                <button class="btn btn-share btn-sm" onclick="shareTab('analytics')">Share report</button>
               </div>
             </div>
-            <div class="form-row" style="margin-bottom:16px;">
-              <div class="form-group">
-                <label>Select Student</label>
-                <select id="analyticsStudentSelect" onchange="document.getElementById('analyticsLoadBtn').style.display='inline-flex'">
-                  <option value="">Select a student...</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label>Select Class</label>
-                <select id="analyticsClassSelect" onchange="document.getElementById('analyticsLoadBtn').style.display='inline-flex'">
-                  <option value="">Select a class...</option>
-                </select>
-              </div>
+            <div class="form-row no-print" style="margin-top:14px;">
+              <div class="form-group"><label for="analyticsYear">Academic year</label><select id="analyticsYear" onchange="renderAnalytics()"></select></div>
+              <div class="form-group"><label for="analyticsTerm">Term</label><select id="analyticsTerm" onchange="renderAnalytics()"><option value="">All terms</option><option>Term 1</option><option>Term 2</option><option>Term 3</option></select></div>
+              <div class="form-group"><label for="analyticsClassSelect">Class</label><select id="analyticsClassSelect" onchange="renderAnalytics()"><option value="">All classes</option></select></div>
+              <div class="form-group"><label for="analyticsStudentSelect">Student</label><select id="analyticsStudentSelect" onchange="renderAnalytics()"><option value="">All students</option></select></div>
             </div>
-            <div id="analyticsLoading" style="display:none;text-align:center;padding:20px;">
-              <span class="spinner"></span> Loading data...
-            </div>
+            <div id="analyticsSummary" class="stats-grid" aria-live="polite"></div>
+            <p style="font-size:.88em;color:#526474;">Academic averages use the latest recorded assessment type per student, subject and term. Scores are normalized against the maximum of the components entered. CBC levels use the recorded teacher assessment. Attendance covers the selected year and is based on saved registers.</p>
           </div>
-
           <div class="charts-grid" id="analyticsChartsContainer">
-            <div class="card">
-              <div class="card-header"><h3>📊 Student Grades by Subject</h3></div>
-              <div class="chart-container"><canvas id="analyticsStudentChart"></canvas></div>
-            </div>
-            <div class="card">
-              <div class="card-header"><h3>📈 Student Grade Trend</h3></div>
-              <div class="chart-container"><canvas id="analyticsTrendChart"></canvas></div>
-            </div>
-            <div class="card">
-              <div class="card-header"><h3>📊 Class Average by Subject</h3></div>
-              <div class="chart-container"><canvas id="analyticsClassChart"></canvas></div>
-            </div>
+            <div class="card"><div class="card-header"><h3>Subject performance</h3></div><div class="chart-container"><canvas id="analyticsStudentChart"></canvas></div><p id="analyticsSubjectEmpty" hidden>No numeric scores for this selection.</p></div>
+            <div class="card"><div class="card-header"><h3>Term trend</h3></div><div class="chart-container"><canvas id="analyticsTrendChart"></canvas></div><p id="analyticsTrendEmpty" hidden>No numeric scores for this year.</p></div>
+            <div class="card"><div class="card-header"><h3>Class comparison</h3></div><div class="chart-container"><canvas id="analyticsClassChart"></canvas></div><p id="analyticsClassEmpty" hidden>No class scores for this selection.</p></div>
+          </div>
+          <div class="card"><div class="card-header"><h3>Subject breakdown</h3></div>
+            <div class="table-container"><table><thead><tr><th>Subject</th><th>Learners</th><th>Average score</th><th>CBC levels recorded</th></tr></thead><tbody id="analyticsBreakdown"></tbody></table></div>
           </div>
         </div>
 
@@ -1263,7 +1244,7 @@
               </div>
               <div class="profile-section" style="margin-top:16px;">
                 <h3>Send the same message to many parents</h3>
-                <p>For a shared message, use the template above without {student}. Copy the message and selected phone numbers to prepare a broadcast on your phone.</p>
+                <p>Select the students and enter one shared message above without {student}. Queue the batch, then review and confirm it in the SMS companion.</p>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <button type="button" id="noticeCopyShared" class="btn btn-secondary">Copy shared message</button>
                   <button type="button" id="noticeCopyNumbers" class="btn btn-secondary">Copy selected numbers</button>
@@ -1271,12 +1252,12 @@
                   <button type="button" id="noticeSendBatch" class="btn btn-primary">Queue SMS batch</button>
                   <button type="button" id="noticeCancelBatch" class="btn btn-secondary" style="display:none;">Cancel queued batch</button>
                 </div>
-                <p><a href="https://github.com/johnkimaninyoro-spec/students-management-system/raw/refs/heads/main/windows-sms-companion/Mara-SMS-Companion-Windows.zip">Download Windows SMS Companion (preview)</a> · <a href="https://github.com/johnkimaninyoro-spec/students-management-system/raw/refs/heads/main/android-sms-companion/Mara-SMS-Companion.apk">Download Android SMS Companion</a></p>
-                <p style="font-size:0.9em;color:#526474;">Sign in to the companion with the same school account. Queue one shared message, then review and confirm in the Windows or Android companion. Windows requires an SMS-capable USB modem with an AT command port. SMS charges apply per segment.</p>
+                <p><a href="downloads/Mara-SMS-Companion-Windows.zip">Download Windows SMS Companion (preview)</a> · <a href="https://github.com/johnkimaninyoro-spec/students-management-system/raw/refs/heads/main/android-sms-companion/Mara-SMS-Companion.apk">Download Android SMS Companion</a></p>
+                <p style="font-size:0.9em;color:#526474;">Sign in to the companion with the same school account. On Windows, select Windows cellular / built-in SIM and check the modem. Queue the shared message here, then choose Check for batch in the companion. Review and confirm before sending. SMS charges apply per segment.</p>
                 <p id="noticeBatchStatus" aria-live="polite">No SMS batch queued.</p>
                 <p style="font-size:0.9em;color:#526474;">For WhatsApp, download the contacts, import them into your phone, then create a broadcast list in WhatsApp and paste the shared message. Each list supports up to 256 contacts. Parents must have the school number saved. Broadcast lists are unavailable on WhatsApp for Windows or Web. Phone Link does not support group messages. On Android, open this page to try the bulk SMS composer. Choose individual mass texts if your messaging app offers that option. Group messages may reveal recipients’ numbers. SMS charges may apply.</p>
               </div>
-              <p id="noticeHelp" style="color:#526474;font-size:0.9em;">For batch SMS, use the Windows or Android companion. For manual sending, use Next student after sending. SMS uses your phone's bundle or airtime. WhatsApp requires internet. On Windows, if Open SMS app does not open Phone Link, copy the phone number and message into Phone Link. Pair your phone with Phone Link first.</p>
+              <p id="noticeHelp" style="color:#526474;font-size:0.9em;">For batch SMS, use the Windows or Android companion. SMS uses the SIM in the selected device. For manual sending, use Next student after sending. WhatsApp requires internet. On Windows, if Open SMS app does not open Phone Link, copy the phone number and message into Phone Link. Pair your phone with Phone Link first.</p>
             </div>
           </div>
         </div>
@@ -4259,269 +4240,112 @@ function renderSuspensions() {
       }).join('') || '<tr><td colspan="9" style="text-align:center;color:#999;padding:20px;">No maintenance reports found</td></tr>';
     }
 
+    // Select one assessment per learner, subject and term. End Term takes precedence.
+    function analyticsLatest(records) {
+      const rank = { 'Opener': 1, 'Midterm': 2, 'End Term': 3 };
+      const selected = new Map();
+      for (const g of records) {
+        if (!g.studentId || !g.subject || !g.term) continue;
+        const key = JSON.stringify([g.studentId, g.subject, g.term]);
+        const previous = selected.get(key);
+        if (!previous || (rank[g.examType] || 0) > (rank[previous.examType] || 0) ||
+            ((rank[g.examType] || 0) === (rank[previous.examType] || 0) && String(g.id || '') > String(previous.id || ''))) selected.set(key, g);
+      }
+      return [...selected.values()];
+    }
+    function analyticsScore(g) {
+      let earned = 0, maximum = 0;
+      for (const [field, max] of [['test1',30],['test2',30],['test3',30],['exam',70]]) {
+        const raw = g[field];
+        if (raw === null || raw === undefined || raw === '') continue;
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n < 0 || n > max) continue;
+        earned += n; maximum += max;
+      }
+      return maximum ? earned * 100 / maximum : null;
+    }
+    function analyticsMean(values) {
+      const valid = values.filter(v => v !== null && Number.isFinite(v));
+      return valid.length ? valid.reduce((a,b) => a+b,0) / valid.length : null;
+    }
+    function analyticsText(value) {
+      return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+    function analyticsPercent(value) { return value === null ? 'N/A' : value.toFixed(1) + '%'; }
+    function analyticsOptions(select, options, firstLabel, preferred) {
+      const old = select.value || preferred || '';
+      select.replaceChildren(new Option(firstLabel, ''));
+      options.forEach(([value, label]) => select.add(new Option(label, value)));
+      select.value = [...select.options].some(o => o.value === old) ? old : (preferred || '');
+    }
+    function analyticsChart(id, emptyId, labels, values, type, color) {
+      destroyChart(id);
+      const canvas = document.getElementById(id);
+      const empty = document.getElementById(emptyId);
+      const hasData = values.some(v => v !== null);
+      canvas.parentElement.style.display = hasData ? '' : 'none';
+      empty.hidden = hasData;
+      if (!hasData) return;
+      if (typeof Chart === 'undefined') { canvas.parentElement.style.display = 'none'; empty.hidden = false; empty.textContent = 'Chart unavailable. See the subject breakdown below.'; return; }
+      chartInstances[id] = new Chart(canvas, {
+        type, data: { labels, datasets: [{ label: 'Average score (%)', data: values,
+          backgroundColor: color, borderColor: color, borderRadius: type === 'bar' ? 5 : 0,
+          tension: .25, fill: false, spanGaps: false }] },
+        options: { responsive: true, maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true, max: 100, title: {display:true,text:'Score (%)'} } },
+          plugins: { legend: { display: false } } }
+      });
+    }
     function renderAnalytics() {
-      const studentSelect = document.getElementById('analyticsStudentSelect');
-      const classSelect = document.getElementById('analyticsClassSelect');
-      
-      if (studentSelect.options.length <= 1) {
-        studentSelect.innerHTML = '<option value="">Select a student...</option>' + 
-          studentsCache.map(s => `<option value="${s.id}">${s.firstName} ${s.lastName} (${s.class})</option>`).join('');
+      if (activeTab !== 'analytics') return;
+      const el = id => document.getElementById(id);
+      const yearSelect = el('analyticsYear'), classSelect = el('analyticsClassSelect'), studentSelect = el('analyticsStudentSelect');
+      if (!yearSelect.options.length) {
+        ACADEMIC_YEARS.forEach(y => yearSelect.add(new Option(y,y)));
+        yearSelect.value = String(CURRENT_YEAR);
       }
-      
-      if (classSelect.options.length <= 1) {
-        classSelect.innerHTML = '<option value="">Select a class...</option>' + 
-          CLASSES.map(c => `<option value="${c}">${c}</option>`).join('');
-      }
+      analyticsOptions(classSelect, CLASSES.map(c => [c,c]), 'All classes');
+      const className = classSelect.value;
+      const roster = studentsCache.filter(s => s.active !== false && (!className || s.class === className));
+      analyticsOptions(studentSelect, roster.map(s => [String(s.id), [s.firstName,s.middleName,s.lastName].filter(Boolean).join(' ') + ' · ' + (s.class || '')])
+        .sort((a,b) => a[1].localeCompare(b[1])), 'All students');
+      const year = yearSelect.value, term = el('analyticsTerm').value, studentId = studentSelect.value;
+      const selectedRoster = roster.filter(s => !studentId || String(s.id) === studentId);
+      const ids = new Set(selectedRoster.map(s => String(s.id)));
+      const yearRecords = analyticsLatest(gradesCache.filter(g => ids.has(String(g.studentId)) && String(g.academicYear || '') === year));
+      const records = yearRecords.filter(g => !term || g.term === term);
+      const mean = analyticsMean(records.map(analyticsScore));
+      const scoredLearners = new Set(records.filter(g => analyticsScore(g) !== null || g.cbcLevel).map(g => String(g.studentId))).size;
+      const attendance = attendanceCache.filter(a => ids.has(String(a.studentId)) && String(a.date || '').slice(0,4) === year && ['Present','Absent'].includes(a.status));
+      const present = attendance.filter(a => a.status === 'Present').length;
+      const rate = attendance.length ? present * 100 / attendance.length : null;
+      const cards = [['Learners with assessments',scoredLearners],['Average score',analyticsPercent(mean)],
+        ['Assessment records',records.length],['Attendance · year',analyticsPercent(rate)]];
+      el('analyticsSummary').innerHTML = cards.map(([label,value]) => '<div class="stat-card"><div class="stat-number">' +
+        analyticsText(value) + '</div><div class="stat-label">' + analyticsText(label) + '</div></div>').join('');
+      const subjects = [...new Set(records.map(g => g.subject))].sort((a,b) => String(a).localeCompare(String(b)));
+      const subjectRows = subjects.map(subject => {
+        const rows = records.filter(g => g.subject === subject), levels = new Map();
+        rows.filter(g => /^Grade\s*(7|8|9|10|11)\b/i.test(studentsCache.find(s => String(s.id) === String(g.studentId))?.class || '') && g.cbcLevel)
+          .forEach(g => levels.set(g.cbcLevel,(levels.get(g.cbcLevel) || 0)+1));
+        return {subject, learners:new Set(rows.map(g => g.studentId)).size, average:analyticsMean(rows.map(analyticsScore)), levels};
+      });
+      analyticsChart('analyticsStudentChart','analyticsSubjectEmpty',subjects,subjectRows.map(r => r.average),'bar','#168399');
+      const terms = ['Term 1','Term 2','Term 3'];
+      analyticsChart('analyticsTrendChart','analyticsTrendEmpty',terms,terms.map(t => analyticsMean(yearRecords.filter(g => g.term === t).map(analyticsScore))),'line','#3976d2');
+      const classes = [...new Set(selectedRoster.map(s => s.class).filter(Boolean))].sort((a,b) => a.localeCompare(b,undefined,{numeric:true}));
+      const classMeans = classes.map(c => {
+        const classIds = new Set(selectedRoster.filter(s => s.class === c).map(s => String(s.id)));
+        return analyticsMean(records.filter(g => classIds.has(String(g.studentId))).map(analyticsScore));
+      });
+      analyticsChart('analyticsClassChart','analyticsClassEmpty',classes,classMeans,'bar','#25a47c');
+      el('analyticsBreakdown').innerHTML = subjectRows.length ? subjectRows.map(r => '<tr><td>' + analyticsText(r.subject) +
+        '</td><td>' + r.learners + '</td><td>' + analyticsPercent(r.average) + '</td><td>' +
+        (r.levels.size ? [...r.levels].sort().map(([level,count]) => analyticsText(level) + ' · ' + count).join(' &nbsp; ') : '—') +
+        '</td></tr>').join('') : '<tr><td colspan="4">No assessments for this selection.</td></tr>';
     }
 
-    window.loadAnalyticsData = function() {
-  const studentId = document.getElementById('analyticsStudentSelect').value;
-  const classSelect = document.getElementById('analyticsClassSelect').value;
-  
-  if (!studentId && !classSelect) {
-    showToast('Please select a student or class', 'warning');
-    return;
-  }
-  
-  // Show loading
-  document.getElementById('analyticsLoading').style.display = 'block';
-  document.getElementById('analyticsLoadBtn').style.display = 'none';
-  
-  // Process data after a short delay
-  setTimeout(() => {
-    document.getElementById('analyticsLoading').style.display = 'none';
-    document.getElementById('analyticsLoadBtn').style.display = 'inline-flex';
-    
-    if (studentId) {
-      renderStudentAnalytics(studentId);
-    } else if (classSelect) {
-      renderClassAnalytics(classSelect);
-    }
-    showToast('✅ Analytics data loaded!', 'success');
-  }, 500);
-};
-
-// ============================================================
-// ANALYTICS HELPER FUNCTIONS
-// ============================================================
-
-function renderStudentAnalytics(studentId) {
-  const student = studentsCache.find(s => s.id === studentId);
-  if (!student) {
-    showToast('Student not found', 'error');
-    return;
-  }
-  
-  const studentGrades = gradesCache.filter(g => g.studentId === studentId && hasActualScores(g));
-  if (studentGrades.length === 0) {
-    showToast('No grades found for this student', 'warning');
-    return;
-  }
-  
-  // --- Student Grades by Subject Chart ---
-  destroyChart('analyticsStudentChart');
-  const subjects = studentGrades.map(g => g.subject);
-  const scores = studentGrades.map(g => (g.test1 || 0) + (g.test2 || 0) + (g.test3 || 0) + (g.exam || 0));
-  
-  chartInstances['analyticsStudentChart'] = new Chart(document.getElementById('analyticsStudentChart'), {
-    type: 'bar',
-    data: {
-      labels: subjects,
-      datasets: [{
-        data: scores,
-        backgroundColor: scores.map(s => getGradeColor(s)),
-        borderRadius: 4
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      scales: { 
-        y: { 
-          beginAtZero: true, 
-          max: 130,
-          title: { display: true, text: 'Score (%)' }
-        }
-      },
-      plugins: { 
-        legend: { display: false },
-        tooltip: {
-          callbacks: {
-            label: function(context) {
-              const score = context.parsed.y;
-              const grade = getKenyanGrade(score);
-              return `Score: ${score}% - Grade: ${grade?.grade || 'N/A'}`;
-            }
-          }
-        }
-      }
-    }
-  });
-  
-  // --- Student Grade Trend Chart ---
-  destroyChart('analyticsTrendChart');
-  const terms = ['Term 1', 'Term 2', 'Term 3'];
-  const termAverages = terms.map(term => {
-    const termGrades = studentGrades.filter(g => g.term === term);
-    if (termGrades.length === 0) return 0;
-    const total = termGrades.reduce((sum, g) => sum + (g.test1 || 0) + (g.test2 || 0) + (g.test3 || 0) + (g.exam || 0), 0);
-    return Math.round(total / termGrades.length);
-  });
-  
-  chartInstances['analyticsTrendChart'] = new Chart(document.getElementById('analyticsTrendChart'), {
-    type: 'line',
-    data: {
-      labels: terms,
-      datasets: [{
-        data: termAverages,
-        borderColor: '#2e86c1',
-        backgroundColor: 'rgba(46, 134, 193, 0.1)',
-        fill: true,
-        tension: 0.3,
-        pointRadius: 6,
-        pointBackgroundColor: termAverages.map(s => getGradeColor(s)),
-        pointBorderColor: '#fff',
-        pointBorderWidth: 2
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      scales: { 
-        y: { 
-          beginAtZero: true, 
-          max: 100,
-          title: { display: true, text: 'Average Score (%)' }
-        }
-      },
-      plugins: { 
-        legend: { display: false },
-        tooltip: {
-          callbacks: {
-            label: function(context) {
-              const score = context.parsed.y;
-              const grade = getKenyanGrade(score);
-              return `Average: ${score}% - Grade: ${grade?.grade || 'N/A'}`;
-            }
-          }
-        }
-      }
-    }
-  });
-}
-
-function renderClassAnalytics(className) {
-  const classStudents = studentsCache.filter(s => s.class === className);
-  if (classStudents.length === 0) {
-    showToast('No students found in this class', 'warning');
-    return;
-  }
-  
-  const classGrades = gradesCache.filter(g => 
-    classStudents.some(s => s.id === g.studentId) && hasActualScores(g)
-  );
-  
-  if (classGrades.length === 0) {
-    showToast('No grades found for this class', 'warning');
-    return;
-  }
-  
-  // --- Class Average by Subject Chart ---
-  destroyChart('analyticsClassChart');
-  const subjects = [...new Set(classGrades.map(g => g.subject))];
-  const averages = subjects.map(subject => {
-    const subjectGrades = classGrades.filter(g => g.subject === subject);
-    if (subjectGrades.length === 0) return 0;
-    const total = subjectGrades.reduce((sum, g) => sum + (g.test1 || 0) + (g.test2 || 0) + (g.test3 || 0) + (g.exam || 0), 0);
-    return Math.round(total / subjectGrades.length);
-  });
-  
-  chartInstances['analyticsClassChart'] = new Chart(document.getElementById('analyticsClassChart'), {
-    type: 'bar',
-    data: {
-      labels: subjects,
-      datasets: [{
-        data: averages,
-        backgroundColor: averages.map(s => getGradeColor(s)),
-        borderRadius: 4
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      scales: { 
-        y: { 
-          beginAtZero: true, 
-          max: 100,
-          title: { display: true, text: 'Class Average (%)' }
-        }
-      },
-      plugins: { 
-        legend: { display: false },
-        tooltip: {
-          callbacks: {
-            label: function(context) {
-              const score = context.parsed.y;
-              const grade = getKenyanGrade(score);
-              return `Average: ${score}% - Grade: ${grade?.grade || 'N/A'}`;
-            }
-          }
-        }
-      }
-    }
-  });
-  
-  // Also update the student trend chart with class data
-  destroyChart('analyticsTrendChart');
-  const terms = ['Term 1', 'Term 2', 'Term 3'];
-  const termAverages = terms.map(term => {
-    const termGrades = classGrades.filter(g => g.term === term);
-    if (termGrades.length === 0) return 0;
-    const total = termGrades.reduce((sum, g) => sum + (g.test1 || 0) + (g.test2 || 0) + (g.test3 || 0) + (g.exam || 0), 0);
-    return Math.round(total / termGrades.length);
-  });
-  
-  chartInstances['analyticsTrendChart'] = new Chart(document.getElementById('analyticsTrendChart'), {
-    type: 'line',
-    data: {
-      labels: terms,
-      datasets: [{
-        data: termAverages,
-        borderColor: '#27ae60',
-        backgroundColor: 'rgba(39, 174, 96, 0.1)',
-        fill: true,
-        tension: 0.3,
-        pointRadius: 6,
-        pointBackgroundColor: termAverages.map(s => getGradeColor(s)),
-        pointBorderColor: '#fff',
-        pointBorderWidth: 2
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      scales: { 
-        y: { 
-          beginAtZero: true, 
-          max: 100,
-          title: { display: true, text: 'Class Average Score (%)' }
-        }
-      },
-      plugins: { 
-        legend: { display: false },
-        tooltip: {
-          callbacks: {
-            label: function(context) {
-              const score = context.parsed.y;
-              const grade = getKenyanGrade(score);
-              return `Average: ${score}% - Grade: ${grade?.grade || 'N/A'}`;
-            }
-          }
-        }
-      }
-    }
-  });
-}
+    window.renderAnalytics = renderAnalytics;
 
     function renderUsers() {
       document.getElementById('usersTableBody').innerHTML = usersCache.map(u => {
@@ -4709,7 +4533,7 @@ window.rejectRegistration = async function(registrationId) {
         'teacherAttendance': 'Teachers Attendance',
         'maintenance': 'Classroom Maintenance',
         'maintenanceDept': 'Maintenance Department',
-        'analytics': 'Analytics & Charts',
+        'analytics': 'Advanced Analytics',
         'users': 'User Management',
         'registrations': 'Pending Registrations',
         'audit': 'Audit Log',
@@ -5300,208 +5124,28 @@ window.rejectRegistration = async function(registrationId) {
 // PRINT ANALYTICS - For printing charts
 // ============================================================
 function printAnalytics() {
-  const printWindow = window.open('', '_blank');
-  const today = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-  const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  
-  // Get the selected student or class
-  const studentSelect = document.getElementById('analyticsStudentSelect');
-  const classSelect = document.getElementById('analyticsClassSelect');
-  const selectedStudent = studentSelect ? studentSelect.value : '';
-  const selectedClass = classSelect ? classSelect.value : '';
-  
-  let title = 'Analytics Report';
-  if (selectedStudent) {
-    const student = studentsCache.find(s => s.id === selectedStudent);
-    if (student) {
-      title += ` - ${student.firstName} ${student.lastName}`;
-    }
-  } else if (selectedClass) {
-    title += ` - ${selectedClass}`;
-  }
-  
-  // Get chart data from canvas
-  const chart1Canvas = document.getElementById('analyticsStudentChart');
-  const chart2Canvas = document.getElementById('analyticsTrendChart');
-  const chart3Canvas = document.getElementById('analyticsClassChart');
-  
-  // Check if charts have data
-  const hasChart1 = chart1Canvas && chart1Canvas.width > 0 && chart1Canvas.height > 0;
-  const hasChart2 = chart2Canvas && chart2Canvas.width > 0 && chart2Canvas.height > 0;
-  const hasChart3 = chart3Canvas && chart3Canvas.width > 0 && chart3Canvas.height > 0;
-  
-  // Convert charts to images
-  const chart1Data = hasChart1 ? chart1Canvas.toDataURL('image/png') : '';
-  const chart2Data = hasChart2 ? chart2Canvas.toDataURL('image/png') : '';
-  const chart3Data = hasChart3 ? chart3Canvas.toDataURL('image/png') : '';
-  
-  // If no charts have data, show message
-  if (!hasChart1 && !hasChart2 && !hasChart3) {
-    printWindow.document.write(`
-      <html>
-      <head>
-        <title>${title} - Mara Christian High School</title>
-        <style>
-          body { font-family: 'Segoe UI', Arial, sans-serif; padding: 50px; text-align: center; }
-          .no-data { color: #999; font-size: 18px; }
-          .header { margin-bottom: 30px; }
-          .header h1 { color: #1a5276; }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <h1>Mara Christian High School</h1>
-          <p>${title}</p>
-          <p style="color:#999;">Generated on: ${today} at ${time}</p>
-        </div>
-        <div class="no-data">
-          <p>📊 No analytics data to display.</p>
-          <p style="font-size:14px;margin-top:10px;">Please load data first by selecting a student or class and clicking "Load Data".</p>
-        </div>
-        <script>
-          window.onload = function() { setTimeout(function() { window.print(); }, 500); }
-        <\/script>
-      </body>
-      </html>
-    `);
-    printWindow.document.close();
-    return;
-  }
-  
-  printWindow.document.write(`
-    <html>
-    <head>
-      <title>${title} - Mara Christian High School</title>
-      <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { 
-          font-family: 'Segoe UI', Arial, sans-serif; 
-          padding: 30px; 
-          background: white;
-        }
-        
-        .school-header {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 15px;
-          margin-bottom: 20px;
-          border-bottom: 3px solid #1a5276;
-          padding-bottom: 15px;
-        }
-        .school-header img {
-          height: 60px;
-          width: auto;
-        }
-        .school-header .header-text {
-          text-align: center;
-        }
-        .school-header .header-text h1 {
-          color: #1a5276;
-          font-size: 24px;
-          margin: 0;
-        }
-        .school-header .header-text .motto {
-          color: #666;
-          font-size: 12px;
-          letter-spacing: 2px;
-        }
-        .school-header .header-text .sub {
-          color: #2e86c1;
-          font-size: 16px;
-          font-weight: bold;
-          margin-top: 5px;
-        }
-        
-        .date-info {
-          text-align: center;
-          color: #999;
-          font-size: 12px;
-          margin-bottom: 20px;
-        }
-        
-        .chart-container {
-          margin: 20px 0;
-          padding: 15px;
-          border: 1px solid #e0e0e0;
-          border-radius: 8px;
-          background: white;
-          page-break-inside: avoid;
-        }
-        .chart-container h3 {
-          color: #1a5276;
-          font-size: 14px;
-          margin-bottom: 10px;
-          text-align: center;
-        }
-        .chart-container img {
-          width: 100%;
-          max-width: 800px;
-          display: block;
-          margin: 0 auto;
-        }
-        
-        .footer {
-          text-align: center;
-          font-size: 11px;
-          color: #999;
-          margin-top: 30px;
-          padding-top: 10px;
-          border-top: 1px solid #ddd;
-        }
-        
-        @media print {
-          .chart-container { page-break-inside: avoid; }
-        }
-      </style>
-    </head>
-    <body>
-      <div class="school-header">
-        <img src="https://raw.githubusercontent.com/johnkimaninyoro-spec/students-management-system/main/MCHSLogo.png" alt="MCHS Logo">
-        <div class="header-text">
-          <h1>Mara Christian High School</h1>
-          <div class="motto">Educating For Eternity</div>
-          <div class="sub">${title}</div>
-        </div>
-      </div>
-      
-      <div class="date-info">Generated on: ${today} at ${time}</div>
-      
-      ${hasChart1 ? `
-        <div class="chart-container">
-          <h3>📊 Student Grades by Subject</h3>
-          <img src="${chart1Data}" alt="Student Grades Chart">
-        </div>
-      ` : ''}
-      
-      ${hasChart2 ? `
-        <div class="chart-container">
-          <h3>📈 Student Grade Trend</h3>
-          <img src="${chart2Data}" alt="Grade Trend Chart">
-        </div>
-      ` : ''}
-      
-      ${hasChart3 ? `
-        <div class="chart-container">
-          <h3>📊 Class Average by Subject</h3>
-          <img src="${chart3Data}" alt="Class Average Chart">
-        </div>
-      ` : ''}
-      
-      <div class="footer">
-        <p>Mara Christian High School - Educating For Eternity</p>
-        <p>This is a system-generated analytics report.</p>
-      </div>
-      
-      <script>
-        window.onload = function() { 
-          setTimeout(function() { window.print(); }, 500);
-        }
-      <\/script>
-    </body>
-    </html>
-  `);
-  printWindow.document.close();
+  const report = window.open('', '_blank');
+  if (!report) { showToast('Allow pop-ups to print the report', 'warning'); return; }
+  const value = id => document.getElementById(id)?.selectedOptions?.[0]?.textContent || '';
+  const charts = [
+    ['Subject performance','analyticsStudentChart'],
+    ['Term trend','analyticsTrendChart'],
+    ['Class comparison','analyticsClassChart']
+  ].filter(([,id]) => chartInstances[id]).map(([title,id]) =>
+    '<section><h2>' + analyticsText(title) + '</h2><img alt="' + analyticsText(title) +
+    '" src="' + document.getElementById(id).toDataURL('image/png') + '"></section>').join('');
+  report.document.write('<!doctype html><html><head><title>Advanced Analytics</title><style>' +
+    'body{font:14px Segoe UI,Arial,sans-serif;color:#17334a;padding:24px}h1,h2{color:#185774}' +
+    '.stats-grid{display:flex;gap:16px;flex-wrap:wrap}.stat-card{border:1px solid #cad8e0;padding:12px;border-radius:8px}' +
+    '.stat-number{font-weight:bold;font-size:20px}img{width:100%;max-width:650px}section{break-inside:avoid}' +
+    'table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccd6dd;padding:8px;text-align:left}' +
+    '</style></head><body><h1>Mara Christian High School</h1><h2>Advanced Analytics</h2><p>' +
+    [value('analyticsYear'),value('analyticsTerm'),value('analyticsClassSelect'),value('analyticsStudentSelect')].map(analyticsText).join(' · ') +
+    '</p>' + document.getElementById('analyticsSummary').outerHTML + charts +
+    '<h2>Subject breakdown</h2><table><thead><tr><th>Subject</th><th>Learners</th><th>Average score</th><th>CBC levels recorded</th></tr></thead><tbody>' +
+    document.getElementById('analyticsBreakdown').innerHTML + '</tbody></table></body></html>');
+  report.document.close();
+  setTimeout(() => { if (!report.closed) { report.focus(); report.print(); } }, 600);
 }
 
     window.shareTab = function(tab) {
@@ -7289,7 +6933,7 @@ function printAnalytics() {
       if (!ids.length || numbers.some(n => !n)) { showToast('Select students with valid parent phone numbers first', 'error'); return; }
       const phones = [...new Set(numbers)].map(n => '+' + n);
       if (phones.length > 100) { showToast('Send up to 100 unique phone numbers per batch', 'error'); return; }
-      if (!confirm('Queue one SMS for each of ' + phones.length + ' unique phone numbers? Confirm the batch on the Android phone. SMS charges may apply.')) return;
+      if (!confirm('Queue one SMS for each of ' + phones.length + ' unique phone numbers? Review and confirm the batch in your Windows or Android companion. SMS charges may apply.')) return;
       const button = noticeElement('noticeSendBatch'); button.disabled = true;
       try {
         await setDoc(doc(db, 'smsBatches', auth.currentUser.uid), {

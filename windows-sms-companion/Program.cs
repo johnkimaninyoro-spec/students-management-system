@@ -10,7 +10,7 @@ namespace MaraSms {
         readonly Cloud cloud=new Cloud();
         readonly string device=LocalState.DeviceId();
         readonly TextBox email=new TextBox(), password=new TextBox(), preview=new TextBox();
-        readonly ComboBox ports=new ComboBox();
+        readonly ComboBox ports=new ComboBox(), transport=new ComboBox();
         readonly Button login=new Button(), logout=new Button(), check=new Button(), refresh=new Button(), send=new Button(), stop=new Button(), cancel=new Button(), modemCheck=new Button();
         readonly Label status=new Label(), modemStatus=new Label();
         Dictionary<string,object> batch;
@@ -26,13 +26,17 @@ namespace MaraSms {
             Action<Control> add=c=>panel.Controls.Add(c);
             Action<Button,string,EventHandler> button=(b,t,h)=>{ b.Text=t; b.AutoSize=true; b.Click+=h; add(b); };
             label("Mara SMS Companion",20);
-            label("Send school SMS batches through a compatible USB modem and SIM.",10);
+            label("Send school SMS batches through Windows Cellular or a compatible USB modem.",10);
             label("School account",12);
             label("Email",9); email.Width=420; email.PlaceholderTextCompat("School login email"); add(email);
             label("Password",9); password.Width=420; password.UseSystemPasswordChar=true; add(password);
             button(login,"Sign in",(s,e)=>SignIn());
             button(logout,"Sign out",(s,e)=>{ if(busy)return; cloud.SignOut(); signedIn=false; batch=null; password.Clear(); status.Text="Signed out."; UpdateButtons(); });
-            label("USB modem",12);
+            label("SMS connection",12);
+            transport.Width=330; transport.DropDownStyle=ComboBoxStyle.DropDownList;
+            transport.Items.Add("Windows cellular / built-in SIM"); transport.Items.Add("USB modem / COM port");
+            transport.SelectedIndex=0; add(transport);
+            transport.SelectedIndexChanged+=(s,e)=>{modemReady=false; checkedPort=null; UpdateButtons(); modemStatus.Text="Check the selected connection.";};
             ports.Width=180; ports.DropDownStyle=ComboBoxStyle.DropDownList; add(ports);
             ports.SelectedIndexChanged+=(s,e)=>{modemReady=false; checkedPort=null; modemStatus.Text="Select the modem's AT command port, then check it."; UpdateButtons();};
             button(refresh,"Refresh COM ports",(s,e)=>RefreshPorts());
@@ -55,13 +59,15 @@ namespace MaraSms {
             ports.Items.Clear(); foreach(string p in SerialPort.GetPortNames()) ports.Items.Add(p);
             if(ports.Items.Contains(old)) ports.SelectedItem=old;
             modemReady=false; checkedPort=null;
-            modemStatus.Text=ports.Items.Count==0 ? "No COM ports detected. Connect the USB modem and refresh." : "Choose the modem's AT command port from Device Manager.";
+            modemStatus.Text=transport.SelectedIndex==0 ? "Check Windows cellular SMS without sending a message." :
+                (ports.Items.Count==0 ? "No COM ports detected. Connect the USB modem and refresh." : "Choose the modem's AT command port from Device Manager.");
             UpdateButtons();
         }
         void UpdateButtons() {
             login.Enabled=!busy && !signedIn; logout.Enabled=!busy && signedIn;
             email.Enabled=password.Enabled=!busy && !signedIn;
-            ports.Enabled=refresh.Enabled=modemCheck.Enabled=!busy;
+            transport.Enabled=modemCheck.Enabled=!busy;
+            ports.Enabled=refresh.Enabled=!busy && transport.SelectedIndex==1;
             check.Enabled=!busy && signedIn;
             string phase=Json.Str(batch,"status");
             bool available=phase=="queued" || (phase=="processing" && Json.Str(batch,"claim")==device);
@@ -86,6 +92,14 @@ namespace MaraSms {
                 Ui(()=>{signedIn=true; password.Clear(); status.Text="Signed in. Check for a batch.";});});
         }
         void CheckModem() {
+            bool windows=transport.SelectedIndex==0;
+            if(windows) {
+                modemReady=false; status.Text="Checking Windows cellular SMS…";
+                Work(()=>{using(var m=new WindowsSms()) {
+                    string result=m.Check();
+                    Ui(()=>{modemReady=true; checkedPort="windows"; modemStatus.Text=result; status.Text="Modem check complete.";});
+                }}); return;
+            }
             string port=Convert.ToString(ports.SelectedItem);
             if(String.IsNullOrEmpty(port)) {modemStatus.Text="Choose the modem's AT command port first.";return;}
             if(MessageBox.Show("Check "+port+"? Only select a port you have identified as the USB modem's AT port.",
@@ -113,9 +127,13 @@ namespace MaraSms {
             if(MessageBox.Show(msg,"Confirm SMS batch",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             string port=checkedPort, id=Json.Str(batch,"batchId");
             stopping=false; sending=true; status.Text="Preparing batch…";
-            Work(()=>{using(var m=new Modem(port)) {
-                m.Check(); m.Command("AT+CMGF=0"); Process(m,id);
-            }});
+            Work(()=>{
+                if(port=="windows") {
+                    using(var m=new WindowsSms()) { m.Check(); Process(null,m,id); }
+                } else {
+                    using(var m=new Modem(port)) { m.Check(); m.Command("AT+CMGF=0"); Process(m,null,id); }
+                }
+            });
         }
         void CancelBatch() {
             if(batch==null || Json.Str(batch,"status")!="processing" || Json.Str(batch,"claim")!=device)return;
@@ -140,7 +158,7 @@ namespace MaraSms {
         static Dictionary<string,object> Counts(Dictionary<string,object> state,string phase,string device) {
             return Json.Obj("status",phase,"claim",device,"sent",Json.Num(state,"sent"),"failed",Json.Num(state,"failed"),"unknown",Json.Num(state,"unknown"));
         }
-        void Process(Modem modem,string expectedId) {
+        void Process(Modem modem,WindowsSms windows,string expectedId) {
             var b=cloud.Get("smsBatches/"+cloud.Uid);
             if(Json.Str(b,"batchId")!=expectedId) throw new IOException("The queued batch changed. Check it again.");
             string phase=Json.Str(b,"status"), message=Json.Str(b,"message");
@@ -169,7 +187,11 @@ namespace MaraSms {
             while(Json.Num(state,"next")<phones.Length) {
                 if(stopping) { Finish(state,key,"cancelled"); return; }
                 int i=Json.Num(state,"next"), accepted=0; string result="sent";
-                foreach(var packet in packets[i]) {
+                if(windows!=null) {
+                    state["pending"]=true; LocalState.Write(key,Json.Serializer.Serialize(state));
+                    try { windows.Send(Convert.ToString(phones[i]),message); }
+                    catch { result="unknown"; }
+                } else foreach(var packet in packets[i]) {
                     state["pending"]=true; LocalState.Write(key,Json.Serializer.Serialize(state));
                     try {
                         if(!modem.Send(packet)) { result=accepted>0 ? "unknown" : "failed"; break; }
