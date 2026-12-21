@@ -532,6 +532,7 @@
         <a class="login-role-tab staff" href="#loginEmail" onclick="document.getElementById('loginEmail').focus();"><span aria-hidden="true">👥</span> Staff</a>
         <a class="login-role-tab clinicians" href="clinic-login.html"><span aria-hidden="true">🩺</span> Clinicians</a>
       </nav>
+      <a class="request-access-button" href="parent-portal.html" style="display:block;text-align:center;text-decoration:none;margin-top:10px;">👪 Parent Portal</a>
       <button type="button" class="request-access-button" onclick="showSignupModal()">＋ Request Access</button>
       <div class="login-footer">
         <p>Contact administrator for account access</p>
@@ -607,6 +608,7 @@
         <div class="sidebar-section" id="adminSection" style="display:none;">🔧 Admin</div>
         <div class="nav-item" id="usersNav" style="display:none;" onclick="showTab('users')" data-tab="users"><span class="icon">👥</span> User Management</div>
         <div class="nav-item" id="registrationsNav" style="display:none;" onclick="showTab('registrations')" data-tab="registrations"><span class="icon">📝</span> Pending Approvals</div>
+        <div class="nav-item" id="parentAnnouncementsNav" style="display:none;" onclick="showTab('parentAnnouncements')" data-tab="parentAnnouncements"><span class="icon">📣</span> Parent Announcements</div>
         <div class="nav-item" id="auditNav" style="display:none;" onclick="showTab('audit')" data-tab="audit"><span class="icon">🔍</span> Audit Log</div>
       </div>
 
@@ -1203,6 +1205,18 @@
         </div>
 
         <!-- USER MANAGEMENT -->
+        <div class="tab-content" id="tab-parentAnnouncements">
+          <div class="card">
+            <div class="card-header"><h2>Parent Announcements</h2></div>
+            <p>Publish school-wide notices to approved parents.</p>
+            <form id="parentAnnouncementForm">
+              <div class="form-group"><label for="parentNoticeTitle">Title</label><input id="parentNoticeTitle" maxlength="120" required></div>
+              <div class="form-group"><label for="parentNoticeMessage">Message</label><textarea id="parentNoticeMessage" maxlength="5000" rows="5" required></textarea></div>
+              <button class="btn btn-primary" type="submit">Publish announcement</button>
+            </form>
+            <div id="parentAnnouncementList" style="margin-top:20px;"></div>
+          </div>
+        </div>
         <div class="tab-content" id="tab-users">
           <div class="card">
             <div class="card-header">
@@ -1424,7 +1438,7 @@ const ACADEMIC_YEARS = window.ACADEMIC_YEARS;
 const CURRENT_YEAR = window.CURRENT_YEAR;
     const REFERRAL_OPTIONS = ['None', 'Dentist', 'Eye Specialist', 'Orthopedic', 'Dermatologist', 'ENT Specialist', 'Psychologist', 'Nutritionist', 'Other'];
     const CONDITIONS = ['New Illness', 'Pre-existing Condition', 'Injury', 'Chronic Condition'];
-    const ROLES = ['admin', 'principal', 'deputy principal', 'teacher', 'nurse', 'doctor', 'secretary', 'director', 'hrio', 'nutritionist', 'labtech', 'radiographer', 'maintenance', 'finance'];
+    const ROLES = ['admin', 'principal', 'deputy principal', 'teacher', 'nurse', 'doctor', 'secretary', 'director', 'hrio', 'nutritionist', 'labtech', 'radiographer', 'maintenance', 'finance', 'parent'];
     const CLINIC_PORTAL_ROLES = ['doctor', 'nurse', 'clinician', 'hrio', 'radiographer', 'labtech'];
     const DISCIPLINE_TABS = ['warnings', 'suspensions', 'expulsions'];
     const DISCIPLINE_VIEW_ROLES = ['admin', 'director', 'principal', 'deputy principal'];
@@ -5432,14 +5446,24 @@ function printAnalytics() {
           <div class="form-group"><label>Email *</label><input type="email" id="u_email" value="${user?.email || ''}" ${user ? 'readonly' : ''}></div>
           <div class="form-group"><label>Full Name *</label><input type="text" id="u_name" value="${user?.fullName || ''}"></div>
           ${!user ? `<div class="form-group"><label>Password * (min 6 chars)</label><input type="text" id="u_password" placeholder="Enter temporary password"></div>` : ''}
-          <div class="form-group"><label>Role *</label><select id="u_role">${roleOptions}</select></div>
+          <div class="form-group"><label>Role *</label><select id="u_role" onchange="toggleParentLinks()">${roleOptions}</select></div>
           <div class="form-group"><label>Class (for teachers)</label><select id="u_class"><option value="">None</option>${CLASSES.map(c => `<option value="${c}" ${user?.class === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+          <div class="form-group" id="parentLinksGroup" style="display:${user?.role === 'parent' ? 'block' : 'none'}">
+            <label for="u_linkedStudents">Linked children (verify identity before linking)</label>
+            <select id="u_linkedStudents" multiple size="8" style="width:100%;">
+              ${studentsCache.filter(s => s.active !== false).map(s => '<option value="' + escapeFeeText(s.id) + '" ' + ((user?.linkedStudentIds || []).includes(s.id) ? 'selected' : '') + '>' + escapeFeeText([s.firstName,s.middleName,s.lastName].filter(Boolean).join(' ') + ' · ' + (s.admNo || '') + ' · ' + (s.class || '')) + '</option>').join('')}
+            </select>
+            <small>Select all children belonging to this parent. Use Ctrl or Command to select multiple.</small>
+          </div>
         </div>
         <button class="btn btn-success" onclick="saveUser('${editId || ''}')" style="width:100%;margin-top:16px;">${editId ? 'Update' : 'Create'} User</button>
       `;
       openModal(editId ? 'Edit User' : 'Add User', html);
     };
 
+    window.toggleParentLinks = function() {
+      document.getElementById('parentLinksGroup').style.display = document.getElementById('u_role').value === 'parent' ? 'block' : 'none';
+    };
     window.saveUser = async function(editId) {
       const email = document.getElementById('u_email').value.trim();
       const name = document.getElementById('u_name').value.trim();
@@ -5448,7 +5472,9 @@ function printAnalytics() {
       if (!email || !name || !role) { showToast('Please fill all required fields', 'error'); return; }
       try {
         if (editId) {
-          await updateDoc(doc(db, 'users', editId), { fullName: name, role, class: classValue, approvalStatus: 'approved' });
+          if (currentUser?.role !== 'admin') { showToast('Only administrators can update users', 'error'); return; }
+          const linkedStudentIds = role === 'parent' ? Array.from(document.getElementById('u_linkedStudents').selectedOptions, option => option.value) : [];
+          await updateDoc(doc(db, 'users', editId), { fullName: name, role, class: classValue, approvalStatus: 'approved', linkedStudentIds });
           showToast('User updated');
         } else {
           const password = document.getElementById('u_password').value;
@@ -6535,6 +6561,11 @@ function printAnalytics() {
       }
 
       const userData = userSnap.data();
+      if (userData.role === 'parent') {
+        await signOut(auth);
+        errorEl.innerHTML = 'Please use the <a href="parent-portal.html">Parent Portal</a>.';
+        return false;
+      }
       if (userData.approvalStatus === 'pending' || userData.approvalStatus === 'rejected') {
         errorEl.textContent = userData.approvalStatus === 'pending'
           ? 'Your account is pending admin approval.'
@@ -6810,6 +6841,7 @@ function printAnalytics() {
       document.getElementById('adminSection').style.display = (isAdmin || role === 'director') ? 'block' : 'none';
       document.getElementById('usersNav').style.display = (isAdmin || role === 'director') ? 'flex' : 'none';
       document.getElementById('auditNav').style.display = (isAdmin || role === 'director') ? 'flex' : 'none';
+      document.getElementById('parentAnnouncementsNav').style.display = isAdmin ? 'flex' : 'none';
       document.getElementById('registrationsNav').style.display = (isAdmin || role === 'director') ? 'flex' : 'none';
       const isFinance = role === 'finance';
       const canSeeFees = isAdmin || role === 'director' || isFinance;
@@ -7006,6 +7038,43 @@ function printAnalytics() {
       }
     }
 
+    async function loadParentAnnouncements() {
+      if (currentUser?.role !== 'admin') return;
+      const list = document.getElementById('parentAnnouncementList');
+      list.textContent = 'Loading announcements…';
+      try {
+        const snapshot = await getDocs(query(collection(db, 'parentAnnouncements'), orderBy('publishedAt', 'desc')));
+        list.replaceChildren();
+        if (snapshot.empty) { list.textContent = 'No announcements published yet.'; return; }
+        snapshot.forEach(item => {
+          const data = item.data();
+          const card = document.createElement('div'); card.className = 'profile-section';
+          const title = document.createElement('strong'); title.textContent = data.title;
+          const message = document.createElement('p'); message.textContent = data.message; message.style.whiteSpace = 'pre-wrap';
+          const remove = document.createElement('button'); remove.className = 'btn btn-danger btn-sm'; remove.textContent = 'Remove';
+          remove.addEventListener('click', async () => {
+            if (!confirm('Remove this announcement from the parent portal?')) return;
+            try { await deleteDoc(item.ref); await loadParentAnnouncements(); }
+            catch (error) { showToast(error.message, 'error'); }
+          });
+          card.append(title, message, remove); list.append(card);
+        });
+      } catch (error) { list.textContent = 'Could not load announcements: ' + error.message; }
+    }
+    document.getElementById('parentAnnouncementForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      if (currentUser?.role !== 'admin') return;
+      const title = document.getElementById('parentNoticeTitle').value.trim();
+      const message = document.getElementById('parentNoticeMessage').value.trim();
+      if (!title || !message) return;
+      const button = event.currentTarget.querySelector('button'); button.disabled = true;
+      try {
+        await addDoc(collection(db, 'parentAnnouncements'), { title, message, publishedAt: serverTimestamp() });
+        event.target.reset(); await loadParentAnnouncements(); showToast('Announcement published');
+      } catch (error) { showToast(error.message, 'error'); }
+      finally { button.disabled = false; }
+    });
+
     function stopListeners() { unsubscribers.forEach(u => u()); unsubscribers = []; }
 
     // ============================================================
@@ -7013,6 +7082,7 @@ function printAnalytics() {
     // ============================================================
     window.showTab = function(tabName) {
       const role = currentUser?.role || '';
+      if (tabName === 'parentAnnouncements' && role !== 'admin') return;
       const financeOnly = role === 'finance';
       const clinicOnly = CLINIC_PORTAL_ROLES.includes(role);
       const canAccessFees = ['admin', 'director', 'finance'].includes(role);
@@ -7070,6 +7140,7 @@ function printAnalytics() {
     case 'maintenance': renderMaintenance(); break;
     case 'maintenanceDept': renderMaintenanceDept(); break;
     case 'analytics': renderAnalytics(); break;
+    case 'parentAnnouncements': loadParentAnnouncements(); break;
     case 'users': renderUsers(); break;
     case 'registrations': renderRegistrations(); break;
     case 'audit': renderAudit(); break;

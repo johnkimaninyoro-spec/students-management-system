@@ -14,7 +14,17 @@ service cloud.firestore {
       return get(userPath(request.auth.uid)).data;
     }
     function approved() {
-      return hasProfile() && profile().get('approvalStatus', '') != 'pending' && profile().get('approvalStatus', '') != 'rejected';
+      return hasProfile() && profile().get('role', '') != 'parent' &&
+        profile().get('approvalStatus', '') != 'pending' && profile().get('approvalStatus', '') != 'rejected';
+    }
+    function parentApproved() {
+      return hasProfile() && profile().get('role', '') == 'parent' &&
+        profile().get('approvalStatus', '') == 'approved';
+    }
+    function linkedChild(studentId) {
+      return parentApproved() && studentId is string &&
+        profile().get('linkedStudentIds', []) is list &&
+        studentId in profile().get('linkedStudentIds', []);
     }
     function role() {
       return hasProfile() ? profile().role : '';
@@ -90,7 +100,7 @@ service cloud.firestore {
       return value in [
         'teacher', 'nurse', 'doctor', 'maintenance', 'finance',
         'secretary', 'principal', 'deputy principal', 'director', 'hrio', 'nutritionist',
-        'labtech', 'radiographer'
+        'labtech', 'radiographer', 'parent'
       ];
     }
 
@@ -101,6 +111,8 @@ service cloud.firestore {
         (signedIn() && request.auth.uid == uid &&
          request.resource.data.role is string &&
          allowedRequestedRole(request.resource.data.role) &&
+         request.resource.data.get('linkedStudentIds', []) is list &&
+         request.resource.data.get('linkedStudentIds', []).size() == 0 &&
          request.resource.data.approvalStatus == 'pending');
       allow update: if role() == 'admin' && approved() ||
         (signedIn() && request.auth.uid == uid &&
@@ -118,6 +130,7 @@ service cloud.firestore {
     }
 
     match /feeAccounts/{studentId} {
+      allow get: if linkedChild(studentId);
       allow read: if approved() && (
         role() in ['admin', 'director'] ||
         (role() == 'finance' &&
@@ -132,6 +145,7 @@ service cloud.firestore {
 
     // Clinical portal users can look up student identity for clinic visits only.
     match /students/{studentId} {
+      allow get: if linkedChild(studentId);
       allow read: if approved() && (canViewDiscipline() || isClinicPortalRole());
       allow write: if approved() && !isClinicPortalRole() && !isFinance() && role() != 'director';
     }
@@ -142,6 +156,7 @@ service cloud.firestore {
     }
 
     match /feePayments/{paymentId} {
+      allow read: if linkedChild(resource.data.get('studentId', ''));
       allow read: if approved() && (
         role() in ['admin', 'director'] ||
         (role() == 'finance' &&
@@ -184,6 +199,24 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /grades/{recordId} {
+      allow read: if linkedChild(resource.data.get('studentId', ''));
+    }
+    match /attendance/{recordId} {
+      allow read: if linkedChild(resource.data.get('studentId', ''));
+    }
+    match /parentAnnouncements/{announcementId} {
+      allow read: if parentApproved() || (approved() && role() in ['admin', 'director']);
+      allow create, update: if approved() && role() == 'admin' &&
+        request.resource.data.keys().hasOnly(['title', 'message', 'publishedAt']) &&
+        request.resource.data.title is string && request.resource.data.title.size() > 0 &&
+        request.resource.data.title.size() <= 120 &&
+        request.resource.data.message is string && request.resource.data.message.size() > 0 &&
+        request.resource.data.message.size() <= 5000 &&
+        request.resource.data.publishedAt is timestamp;
+      allow delete: if approved() && role() == 'admin';
+    }
+
     match /auditLog/{entryId} {
       allow read: if approved() && role() in ['admin', 'director'];
       allow create: if approved() && role() != 'finance' && role() != 'director';
@@ -210,6 +243,7 @@ service cloud.firestore {
     match /{collectionName}/{document=**} {
       allow read: if approved() && !isFinance() &&
         !isClinicPortalRole() &&
+        collectionName != 'parentAnnouncements' &&
         collectionName != 'users' &&
         collectionName != 'pendingRegistrations' &&
         collectionName != 'feeAccounts' &&
@@ -224,6 +258,7 @@ service cloud.firestore {
         collectionName != 'clinic';
       allow write: if approved() && !isFinance() && role() != 'director' &&
         !isClinicPortalRole() &&
+        collectionName != 'parentAnnouncements' &&
         collectionName != 'users' &&
         collectionName != 'pendingRegistrations' &&
         collectionName != 'feeAccounts' &&
