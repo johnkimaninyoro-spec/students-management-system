@@ -5598,7 +5598,7 @@ function printAnalytics() {
     function feeScheduleFor(account, term) {
       const match = String(account?.class || '').match(/Grade\s*(\d+)/i);
       const grade = match ? Number(match[1]) : null;
-      const phase = grade >= 7 && grade <= 9 ? 'jss' : grade === 10 || grade === 11 || /Form 4/i.test(account?.class || '') ? 'senior' : null;
+      const phase = grade >= 7 && grade <= 9 ? 'jss' : grade >= 10 && grade <= 12 || /Form 4/i.test(account?.class || '') ? 'senior' : null;
       const i = FEE_TERMS.indexOf(term);
       if (!phase || i < 0) return null;
       const boarding = /boarder/i.test(account?.status || account?.boardingStatus || '') ? 'boarder' : 'day';
@@ -6016,7 +6016,7 @@ function printAnalytics() {
         '<input type="number" min="0" step="0.01" id="feeChargeAmount" value="' + feeChargeForYear(account, selectedYear, defaultTerm) + '"></div>' +
         '<button class="btn btn-secondary" style="align-self:end;margin-bottom:16px;" onclick="useFeeSchedule(\'' + escapeFeeText(account.id) + '\')">Use scheduled fee</button>' +
         '<button class="btn btn-primary" style="align-self:end;margin-bottom:16px;" onclick="saveFeeCharges(\'' + escapeFeeText(account.id) + '\')">Save term charges</button></div>' +
-        (feeScheduleFor(account, defaultTerm) ? '<p>Schedule: ' + formatKES(feeScheduleFor(account, defaultTerm).full) + ' total; ' + formatKES(feeScheduleFor(account, defaultTerm).opening) + ' due on opening day' + (defaultTerm === 'Term 3' ? '' : '; ' + formatKES(feeScheduleFor(account, defaultTerm).remainder) + ' due on return from midterm') + '.</p>' : '<p>Standard fees cover Grades 7–11 and Form 4. Grade 12 requires a manually entered charge.</p>') +
+        (feeScheduleFor(account, defaultTerm) ? '<p>Schedule: ' + formatKES(feeScheduleFor(account, defaultTerm).full) + ' total; ' + formatKES(feeScheduleFor(account, defaultTerm).opening) + ' due on opening day' + (defaultTerm === 'Term 3' ? '' : '; ' + formatKES(feeScheduleFor(account, defaultTerm).remainder) + ' due on return from midterm') + '.</p>' : '<p>No standard fee schedule for this class.</p>') +
         '<p style="color:#777;font-size:0.85em;">Existing charges without a term remain in Unassigned / older entries.</p></div>' : '') +
         (currentUser?.role === 'finance' && !feeIsExempt(account, selectedYear) ? '<div class="profile-section"><h4>Record a payment (KES) · ' + selectedYear + '</h4>' +
         '<div class="form-row"><div class="form-group"><label>Term</label><select id="feePaymentTerm" data-account="' + escapeFeeText(account.id) + '" onchange="previewFeeAllocation(this.dataset.account)">' + FEE_TERMS.map(term => '<option value="' + term + '" ' + (term === defaultTerm ? 'selected' : '') + '>' + term + '</option>').join('') + '</select></div>' +
