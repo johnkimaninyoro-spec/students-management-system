@@ -19,21 +19,46 @@ function Get-MaraAccessToken {
     return ([string]$token).Trim()
 }
 
+function Get-MaraCloudAccount {
+    param([Parameter(Mandatory)][string]$CloudCli)
+    $account = & $CloudCli config get-value account --quiet 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $account -or $account -eq '(unset)') { return $null }
+    return ([string]$account).Trim()
+}
+
+function Get-MaraRequestError {
+    param([int]$Status, [string]$Details)
+    if ($Status -eq 401) { return 'Google sign-in expired. Select Sign in to Google again.' }
+    if ($Status -eq 403) {
+        if ($Details -match 'SERVICE_DISABLED|accessNotConfigured|has not been used|API has not been enabled') {
+            return 'The Identity Toolkit API is disabled for the school project. A project owner must enable it in Google Cloud.'
+        }
+        if ($Details -match 'serviceusage\.services\.use|USER_PROJECT_DENIED|SERVICE_USAGE_DENIED|Service Usage Consumer') {
+            return 'The signed-in Google account needs Service Usage Consumer permission on the school project.'
+        }
+        if ($Details -match 'firebaseauth\.users\.(get|update)') {
+            return 'The signed-in Google account needs Firebase Authentication Admin permission on the school project.'
+        }
+        return 'Google denied access. Check the Google account shown and its Firebase Authentication Admin and Service Usage Consumer permissions on mara-christian-school.'
+    }
+    if ($Status -eq 404) { return 'The school project or account could not be found.' }
+    if ($Status -eq 400) { return 'Firebase rejected the request. Check the account and the new password requirements.' }
+    if ($Status -eq 429) { return 'Google is limiting requests. Wait a moment and try again.' }
+    return 'Could not contact Firebase. Check the internet connection and try again.'
+}
+
 function Invoke-MaraAccountRequest {
     param([Parameter(Mandatory)][string]$Token, [Parameter(Mandatory)][ValidateSet('lookup','update')][string]$Action,
           [Parameter(Mandatory)][hashtable]$Body)
     $uri = "https://identitytoolkit.googleapis.com/v1/projects/$script:MaraProject/accounts:$Action"
     $json = $Body | ConvertTo-Json -Depth 5 -Compress
     try {
-        return Invoke-RestMethod -Method Post -Uri $uri -Headers @{ Authorization = "Bearer $Token" } -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 30 -ErrorAction Stop
+        return Invoke-RestMethod -Method Post -Uri $uri -Headers @{ Authorization = "Bearer $Token"; 'X-Goog-User-Project' = $script:MaraProject } -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 30 -ErrorAction Stop
     } catch {
         $status = $null
         if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
-        if ($status -eq 401) { throw 'Google sign-in expired. Sign in to Google again.' }
-        if ($status -eq 403) { throw 'This Google account lacks permission to manage Firebase Authentication for the school project. Use the project owner account or grant Firebase Authentication Admin.' }
-        if ($status -eq 404) { throw 'The school project or account could not be found.' }
-        if ($status -eq 400) { throw 'Firebase rejected the request. Check the account and the new password requirements.' }
-        throw 'Could not contact Firebase. Check the internet connection and try again.'
+        $details = [string]$_.ErrorDetails.Message
+        throw (Get-MaraRequestError -Status ([int]$status) -Details $details)
     } finally { $json = $null }
 }
 

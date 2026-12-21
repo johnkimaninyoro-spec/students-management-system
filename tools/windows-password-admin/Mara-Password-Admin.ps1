@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'Mara School - Password Admin'
+$form.Text = 'Mara School - Password Admin v2'
 $form.ClientSize = New-Object System.Drawing.Size(620, 468)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'
@@ -69,8 +69,11 @@ $null = Add-MaraLabel 'Existing passwords cannot be viewed. No reset email is se
 $script:selectedMaraAccount = $null
 
 function Update-MaraConnection {
-    if (Get-MaraCloudCli) {
-        $status.Text = 'Google Cloud CLI found. Sign in once, then find an account.'
+    $cli = Get-MaraCloudCli
+    if ($cli) {
+        $active = Get-MaraCloudAccount $cli
+        if ($active) { $status.Text = 'Google account: ' + $active }
+        else { $status.Text = 'Google Cloud CLI found. Sign in, then find an account.' }
         $install.Enabled = $false
         $signin.Enabled = $true
     } else {
@@ -86,7 +89,7 @@ $signin.Add_Click({
     try {
         $cli = Get-MaraCloudCli
         if (-not $cli) { Update-MaraConnection; return }
-        Start-Process -FilePath $cli -ArgumentList @('auth','login','--brief')
+        Start-Process -FilePath $cli -ArgumentList @('auth','login','--force','--brief')
         $status.Text = 'Finish Google sign-in in the opened window, then select Find account.'
     } catch { $status.Text = 'Could not start Google sign-in. Check the installation.' }
 })
@@ -101,18 +104,23 @@ $find.Add_Click({
     $reset.Enabled = $false
     $accountLabel.Text = 'No account selected.'
     $passwordBox.Clear(); $confirmBox.Clear()
+    $active = $null
     try {
         $address = $emailBox.Text.Trim()
         if ($address -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') { throw 'Enter a valid email address.' }
         $cli = Get-MaraCloudCli
         if (-not $cli) { throw 'Install Google Cloud CLI first.' }
+        $active = Get-MaraCloudAccount $cli
         $token = Get-MaraAccessToken $cli
         try { $script:selectedMaraAccount = Find-MaraAccount -Token $token -Email $address }
         finally { $token = $null }
         $accountLabel.Text = 'Selected: ' + $script:selectedMaraAccount.Email
         $status.Text = 'Account found. Enter and confirm the new password.'
         $reset.Enabled = $true
-    } catch { $status.Text = $_.Exception.Message }
+    } catch {
+        if ($active) { $status.Text = $active + ' - ' + $_.Exception.Message }
+        else { $status.Text = $_.Exception.Message }
+    }
 })
 $reset.Add_Click({
     if (-not $script:selectedMaraAccount) { return }

@@ -1,5 +1,7 @@
 # Mara School Password Admin
 
+Version 2 shows the active Google account and distinguishes permission problems during account lookup.
+
 Run `Start-Password-Admin.cmd` on the authorized administrator's Windows PC.
 
 1. If prompted, install Google Cloud CLI from the official Google installer page. Reopen the tool after installation.
