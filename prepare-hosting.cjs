@@ -8,3 +8,4 @@ for (const file of files) fs.copyFileSync(path.join(__dirname, file), path.join(
 const downloads = path.join(output, 'downloads');
 fs.mkdirSync(downloads, { recursive: true });
 fs.copyFileSync(path.join(__dirname, 'windows-sms-companion', 'Mara-SMS-Companion-Windows.zip'), path.join(downloads, 'Mara-SMS-Companion-Windows.zip'));
+fs.copyFileSync(path.join(__dirname, 'tools', 'Mara-Password-Admin-Windows.zip'), path.join(downloads, 'Mara-Password-Admin-Windows.zip'));

@@ -1444,7 +1444,7 @@
     import {
       getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged,
       updatePassword, reauthenticateWithCredential, EmailAuthProvider,
-      createUserWithEmailAndPassword, sendPasswordResetEmail
+      createUserWithEmailAndPassword
     } from "firebase/auth";
     import {
       getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc,
@@ -4655,23 +4655,11 @@ function renderSuspensions() {
       if (currentUser?.role !== 'admin') { showToast('Only administrators can request resets here', 'error'); return; }
       const user = usersCache.find(u => u.id === userId);
       if (!user?.email) { showToast('This account has no email address', 'error'); return; }
-      openModal('Reset password', '<p>Request a password reset link for <strong>' + staffEscape(user.fullName || user.email) +
-        '</strong>?</p><p>The link will be emailed to <strong>' + staffEscape(user.email) +
-        '</strong>. The user chooses a new password without entering the old one.</p>' +
-        '<button type="button" class="btn btn-primary" id="confirmUserReset">Send reset link</button>');
-      document.getElementById('confirmUserReset').onclick = async function() {
-        if (currentUser?.role !== 'admin' || !auth.currentUser) return;
-        this.disabled = true;
-        try {
-          await sendPasswordResetEmail(auth, user.email);
-          await addAuditLog('Password reset requested', 'Account: ' + user.email);
-          closeModal();
-          showToast('Reset request submitted for ' + user.email);
-        } catch (err) {
-          this.disabled = false;
-          showToast(err.message || 'Could not request password reset', 'error');
-        }
-      };
+      openModal('Reset password on PC', '<p>Account <strong>' + staffEscape(user.email) +
+        '</strong></p><p>Open Mara School Password Admin on the authorized administrator PC. Find this email and enter a new password. No reset email will be sent.</p>' +
+        '<p><a class="btn btn-primary" href="downloads/Mara-Password-Admin-Windows.zip" download>Download Windows password tool</a></p>' +
+        '<button type="button" class="btn btn-secondary" id="closeUserReset">Done</button>');
+      document.getElementById('closeUserReset').onclick = () => closeModal();
     };
 
     function renderRegistrations() {
