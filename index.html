@@ -918,9 +918,10 @@
           <div class="card">
             <div class="card-header"><h3>🏆 Student Rankings</h3></div>
             <div class="table-container">
-              <table id="rankingsTable"><thead><tr><th>Rank</th><th>Student</th><th>Average Score</th><th>Grade</th><th>Passed</th><th>Failed</th></tr></thead>
+              <table id="rankingsTable"><thead><tr><th>Rank</th><th>Student</th><th>Average Score</th><th>Grade / Level</th><th>Overall Status</th><th>Subjects Graded</th></tr></thead>
               <tbody id="perfRankingsBody"></tbody></table>
             </div>
+            <p class="small" style="padding:0 12px 8px">Overall status uses a 50% threshold. CBC levels shown here are derived from the average score.</p>
           </div>
         </div>
 
@@ -3811,6 +3812,26 @@ function populateClassPerformanceDropdown() {
 }
 // MAKE IT GLOBAL
 window.populateClassPerformanceDropdown = populateClassPerformanceDropdown;
+// Count each subject once per term and year, using the latest assessment type.
+function rankingSubjectScores(records) {
+  const periods = new Map();
+  const priority = {'End Term':3, Midterm:2, Opener:1};
+  for (const record of records) {
+    if (!record.subject || !hasActualScores(record)) continue;
+    const subject = MaraCurriculum.canonicalSubject(record.subject);
+    const key = JSON.stringify([subject, String(record.academicYear || ''), record.term || '']);
+    const previous = periods.get(key);
+    if (!previous || (priority[record.examType] || 0) > (priority[previous.examType] || 0)) periods.set(key, record);
+  }
+  const subjects = new Map();
+  for (const record of periods.values()) {
+    const subject = MaraCurriculum.canonicalSubject(record.subject);
+    const scores = subjects.get(subject) || [];
+    scores.push(assessmentScore(record));
+    subjects.set(subject, scores);
+  }
+  return [...subjects.values()].map(scores => scores.reduce((a,b) => a+b, 0) / scores.length);
+}
 function renderClassPerformance() {
   const classSelect = document.getElementById('performanceClassSelect');
   const termSelect = document.getElementById('performanceTermSelect');
@@ -3849,7 +3870,7 @@ let selectedYear = yearSelect ? yearSelect.value : '';
     studentGrades = studentGrades.filter(g => g.term === selectedTerm);
   }
 if (selectedYear) {
-  studentGrades = studentGrades.filter(g => g.academicYear === selectedYear);
+  studentGrades = studentGrades.filter(g => String(g.academicYear || '') === String(selectedYear));
 }
   
   // Calculate subject averages
@@ -3869,24 +3890,13 @@ if (selectedYear) {
   
   // Calculate student averages
   const studentAverages = classStudents.map(student => {
-  const grades = studentGrades.filter(g => g.studentId === student.id && hasActualScores(g));
-  let totalScore = 0;
-  let count = 0;
-  
-  grades.forEach(g => {
-    if (hasActualScores(g)) {
-      totalScore += assessmentScore(g);
-      count++;
-    }
-  });
-  
-  // Use null when no scores, not 0
-  const avg = count > 0 ? Math.round(totalScore / count) : null;
+  const scores = rankingSubjectScores(studentGrades.filter(g => g.studentId === student.id));
+  const avg = scores.length ? Math.round(scores.reduce((a,b) => a+b, 0) / scores.length) : null;
   return { 
     student, 
     average: avg, 
     passed: avg !== null && avg >= 50, 
-    subjects: count 
+    subjects: scores.length
   };
 });
 
@@ -3907,8 +3917,9 @@ const studentsWithGrades = studentAverages.filter(s => s.subjects > 0 && s.avera
           <td><strong>#${index + 1}</strong></td>
           <td>${medal}${item.student.firstName} ${item.student.lastName}</td>
           <td><strong>${item.average}%</strong></td>
-          <td>${MaraCurriculum.curriculumForClass(selectedClass) === 'kcse' ? getGradeBadgeForDisplay(item.average) : '—'}</td>
-          <td>${item.passed ? '✅' : '❌'}</td>
+          <td>${MaraCurriculum.curriculumForClass(selectedClass) === 'kcse' ? getGradeBadgeForDisplay(item.average) :
+            (['junior','senior'].includes(MaraCurriculum.curriculumForClass(selectedClass)) ? MaraCurriculum.kjseaLevelForScore(item.average) || '—' : '—')}</td>
+          <td>${item.passed ? '✅ At/above 50%' : 'Below 50%'}</td>
           <td>${item.subjects}</td>
         </tr>
       `;
