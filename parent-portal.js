@@ -2,7 +2,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebas
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import { getFirestore, doc, collection, query, where, getDoc, getDocs, writeBatch, serverTimestamp, orderBy } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 import { parentFeeSummary } from './parent-fees.js';
-import './curriculum.js';
+import './curriculum.js?v=single-class-1';
 
 const app = initializeApp({
   apiKey: 'AIzaSyDH5MhXMp5WCXLdBtsNaVz1bPs13DrOkFw',
