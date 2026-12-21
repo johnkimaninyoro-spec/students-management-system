@@ -2576,7 +2576,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
             <div style="position:relative;">
               <input type="text" id="g_studentSearch" placeholder="Type student name to search..." 
                      oninput="filterStudentList(this.value)" 
-                     value="${studentName}"
+                     value="${analyticsText(studentName)}"
                      style="width:100%;padding:8px 12px;border:2px solid #ddd;border-radius:6px;font-size:0.9em;">
               <div id="g_studentSuggestions" style="display:none;position:absolute;background:white;border:1px solid #ddd;border-radius:6px;max-height:150px;overflow-y:auto;width:100%;z-index:1000;margin-top:2px;box-shadow:0 4px 10px rgba(0,0,0,0.1);"></div>
             </div>
@@ -2586,11 +2586,9 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
           </div>
           
           <div class="form-group">
-            <label>Class *</label>
-            <select id="g_class" onchange="filterStudentsByClass(this.value)">
-              <option value="">All Classes</option>
-              ${CLASSES.map(c => `<option value="${c}" ${studentClass === c ? 'selected' : ''}>${c}</option>`).join('')}
-            </select>
+            <label for="g_class">Class</label>
+            <input id="g_class" type="text" value="${analyticsText(studentClass)}" placeholder="Filled when you select a student" readonly>
+            <small>Assigned automatically from the student record.</small>
           </div>
           
           <div class="form-group">
@@ -2690,6 +2688,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
   const gradeStudent = studentsCache.find(s => s.id === studentId);
   const isCBCStudent = ['junior','senior'].includes(MaraCurriculum.curriculumForClass(gradeStudent?.class));
   if (!gradeStudent) { showToast('Select an existing learner', 'error'); return; }
+  if (!gradeStudent.class) { showToast('Assign a class to this student before saving a grade', 'error'); return; }
   const cbcLevel = isCBCStudent ? (document.getElementById('g_cbcLevel')?.value || '') : null;
   if (isCBCStudent && !cbcLevel) { showToast('Choose the CBC achievement level for this learner', 'error'); return; }
 
@@ -2825,90 +2824,52 @@ window.suggestKjseaLevel = function() {
   showToast('Suggested ' + level + '. Confirm the assessment level before saving.');
 };
 
-// 1. Filter students by name search
+// Select learners by ID so the class always comes from the student record.
 window.filterStudentList = function(searchTerm) {
-  const suggestionsDiv = document.getElementById('g_studentSuggestions');
-  if (!suggestionsDiv) return;
-  
-  if (!searchTerm || searchTerm.length < 2) {
-    suggestionsDiv.style.display = 'none';
-    return;
+  const suggestions = document.getElementById('g_studentSuggestions');
+  if (!suggestions) return;
+  const selectedId = document.getElementById('g_studentId');
+  if (selectedId.value) {
+    selectedId.value = '';
+    document.getElementById('g_class').value = '';
+    document.getElementById('g_cbcLevel').value = '';
+    document.getElementById('g_selectedStudentDisplay').style.display = 'none';
+    refreshCurriculumGradeForm('');
   }
-  
-  const term = searchTerm.toLowerCase();
-  const filtered = studentsCache.filter(s => {
-    const fullName = (s.firstName || '') + ' ' + (s.lastName || '');
-    return fullName.toLowerCase().includes(term) || 
-           (s.admNo || '').toLowerCase().includes(term);
-  });
-  
-  if (filtered.length === 0) {
-    suggestionsDiv.innerHTML = '<div style="padding:10px;color:#999;text-align:center;">No students found</div>';
-    suggestionsDiv.style.display = 'block';
-    return;
+  suggestions.replaceChildren();
+  const term = String(searchTerm || '').trim().toLowerCase();
+  if (term.length < 2) { suggestions.style.display = 'none'; return; }
+  const matches = studentsCache.filter(student => student.active !== false && (
+    [student.fullName,student.firstName,student.middleName,student.lastName,
+      [student.firstName,student.middleName,student.lastName].filter(Boolean).join(' '),
+      [student.firstName,student.lastName].filter(Boolean).join(' '),student.admNo]
+      .some(value => String(value || '').toLowerCase().includes(term))));
+  if (!matches.length) suggestions.textContent = 'No students found';
+  for (const student of matches) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.style.cssText = 'display:block;width:100%;text-align:left;padding:10px 14px;border:0;border-bottom:1px solid #eee;background:white;color:#17324d;cursor:pointer';
+    const name = student.fullName || [student.firstName,student.middleName,student.lastName].filter(Boolean).join(' ');
+    button.textContent = name + ' · ' + (student.class || 'No class assigned') + (student.admNo ? ' · Adm: ' + student.admNo : '');
+    button.addEventListener('click', () => window.selectStudent(student.id));
+    suggestions.append(button);
   }
-  
-  suggestionsDiv.innerHTML = filtered.map(s => `
-    <div style="padding:10px 14px;cursor:pointer;border-bottom:1px solid #eee;"
-         onmouseover="this.style.background='#f0f8ff'"
-         onmouseout="this.style.background='white'"
-         onclick="selectStudent('${s.id}', '${s.firstName} ${s.lastName}', '${s.class}')">
-      <strong>${s.firstName} ${s.lastName}</strong> 
-      <span style="color:#666;font-size:0.85em;">(${s.class})</span>
-      <span style="color:#999;font-size:0.75em;margin-left:10px;">Adm: ${s.admNo || 'N/A'}</span>
-    </div>
-  `).join('');
-  
-  suggestionsDiv.style.display = 'block';
+  suggestions.style.display = 'block';
 };
 
-// 2. Select a student from suggestions
-window.selectStudent = function(studentId, fullName, className) {
-  document.getElementById('g_studentId').value = studentId;
+window.selectStudent = function(studentId) {
+  const student = studentsCache.find(s => String(s.id) === String(studentId));
+  if (!student) { showToast('Student not found', 'error'); return; }
+  const fullName = student.fullName || [student.firstName,student.middleName,student.lastName].filter(Boolean).join(' ');
+  const className = MaraCurriculum.canonicalClass(student.class);
+  document.getElementById('g_studentId').value = student.id;
   document.getElementById('g_studentSearch').value = fullName;
+  document.getElementById('g_class').value = className;
   document.getElementById('g_studentSuggestions').style.display = 'none';
-  
-  // Show selected student display
-  const display = document.getElementById('g_selectedStudentDisplay');
-  if (display) {
-    document.getElementById('g_selectedStudentName').textContent = fullName;
-    document.getElementById('g_selectedStudentClass').textContent = className;
-    display.style.display = 'block';
-  }
-  
-  // Update class dropdown
-  const classSelect = document.getElementById('g_class');
-  if (classSelect && className) {
-    classSelect.value = className;
-  }
-  
+  document.getElementById('g_selectedStudentName').textContent = fullName;
+  document.getElementById('g_selectedStudentClass').textContent = className || 'No class assigned';
+  document.getElementById('g_selectedStudentDisplay').style.display = 'block';
   refreshCurriculumGradeForm(className);
-  showToast('✅ Selected: ' + fullName, 'success');
-};
-
-// 3. Filter students by class
-window.filterStudentsByClass = function(className) {
-  refreshCurriculumGradeForm(className);
-  const searchInput = document.getElementById('g_studentSearch');
-  const studentIdInput = document.getElementById('g_studentId');
-  
-  if (className) {
-    const currentStudentId = studentIdInput.value;
-    if (currentStudentId) {
-      const student = studentsCache.find(s => s.id === currentStudentId);
-      if (student && student.class !== className) {
-        studentIdInput.value = '';
-        searchInput.value = '';
-        const display = document.getElementById('g_selectedStudentDisplay');
-        if (display) display.style.display = 'none';
-        showToast('⚠️ Student not in selected class', 'warning');
-      }
-    }
-  }
-  
-  if (searchInput && searchInput.value.length >= 2) {
-    filterStudentList(searchInput.value);
-  }
 };
 
 // 4. Save grade with search validation
