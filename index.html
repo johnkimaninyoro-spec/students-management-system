@@ -608,6 +608,7 @@
         <div class="sidebar-section" id="adminSection" style="display:none;">🔧 Admin</div>
         <div class="nav-item" id="usersNav" style="display:none;" onclick="showTab('users')" data-tab="users"><span class="icon">👥</span> User Management</div>
         <div class="nav-item" id="registrationsNav" style="display:none;" onclick="showTab('registrations')" data-tab="registrations"><span class="icon">📝</span> Pending Approvals</div>
+        <div class="nav-item" id="parentNotificationsNav" style="display:none;" onclick="showTab('parentNotifications')" data-tab="parentNotifications"><span class="icon">💬</span> Parent Notifications</div>
         <div class="nav-item" id="parentAnnouncementsNav" style="display:none;" onclick="showTab('parentAnnouncements')" data-tab="parentAnnouncements"><span class="icon">📣</span> Parent Announcements</div>
         <div class="nav-item" id="auditNav" style="display:none;" onclick="showTab('audit')" data-tab="audit"><span class="icon">🔍</span> Audit Log</div>
       </div>
@@ -1205,6 +1206,38 @@
         </div>
 
         <!-- USER MANAGEMENT -->
+        <div class="tab-content" id="tab-parentNotifications">
+          <div class="card">
+            <div class="card-header"><h2>💬 Parent Notifications</h2></div>
+            <p>Prepare a message and open WhatsApp or your SMS app for each parent. Review and send it in the messaging app.</p>
+            <div class="form-row">
+              <div class="form-group"><label for="noticeClass">Class</label><select id="noticeClass"><option value="">All classes</option></select></div>
+              <div class="form-group"><label for="noticeSearch">Find student</label><input id="noticeSearch" placeholder="Name or admission number"></div>
+              <div class="form-group"><label for="noticeStudent">Student</label><select id="noticeStudent"><option value="">Select a student</option></select></div>
+            </div>
+            <div class="form-group"><label for="noticeType">Message type</label>
+              <select id="noticeType">
+                <option value="results">Results ready</option><option value="attendance">Attendance alert</option>
+                <option value="fees">Fee reminder</option><option value="school">School announcement</option>
+              </select>
+            </div>
+            <div class="form-group"><label for="noticeTemplate">Message template</label><textarea id="noticeTemplate" rows="5" maxlength="2000"></textarea>
+              <small>Use {student} to insert the selected student's name. Keep sensitive details in the parent portal.</small>
+            </div>
+            <div class="profile-section">
+              <h3>Message preview</h3><p id="noticeRecipient">Select a student to see the parent contact.</p>
+              <textarea id="noticePreview" rows="5" readonly aria-label="Message preview" style="width:100%;"></textarea>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+                <a id="noticeWhatsApp" class="btn btn-success" target="_blank" rel="noopener noreferrer" aria-disabled="true">Open WhatsApp</a>
+                <a id="noticeSms" class="btn btn-primary" aria-disabled="true">Open SMS app</a>
+                <button type="button" id="noticeCopyPhone" class="btn btn-secondary">Copy phone number</button>
+                <button type="button" id="noticeCopy" class="btn btn-secondary">Copy message</button>
+                <button type="button" id="noticeNext" class="btn btn-secondary">Next student</button>
+              </div>
+              <p id="noticeHelp" style="color:#526474;font-size:0.9em;">Sending is manual. SMS uses your phone's bundle or airtime. WhatsApp requires internet. On Windows, if Open SMS app does not open Phone Link, copy the phone number and message into Phone Link. Pair your phone with Phone Link first.</p>
+            </div>
+          </div>
+        </div>
         <div class="tab-content" id="tab-parentAnnouncements">
           <div class="card">
             <div class="card-header"><h2>Parent Announcements</h2></div>
@@ -6842,6 +6875,7 @@ function printAnalytics() {
       document.getElementById('usersNav').style.display = (isAdmin || role === 'director') ? 'flex' : 'none';
       document.getElementById('auditNav').style.display = (isAdmin || role === 'director') ? 'flex' : 'none';
       document.getElementById('parentAnnouncementsNav').style.display = isAdmin ? 'flex' : 'none';
+      document.getElementById('parentNotificationsNav').style.display = isAdmin ? 'flex' : 'none';
       document.getElementById('registrationsNav').style.display = (isAdmin || role === 'director') ? 'flex' : 'none';
       const isFinance = role === 'finance';
       const canSeeFees = isAdmin || role === 'director' || isFinance;
@@ -6957,6 +6991,7 @@ function printAnalytics() {
 
       unsubscribers.push(onSnapshot(collection(db, 'students'), { includeMetadataChanges: true }, (snap) => {
         studentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (activeTab === 'parentNotifications' && currentUser?.role === 'admin') refreshParentNotificationStudents();
         if (currentUser?.role === 'admin' && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites) {
           syncSponsorshipFeeAccounts(studentsCache);
         }
@@ -7038,6 +7073,107 @@ function printAnalytics() {
       }
     }
 
+    const parentNoticeTemplates = {
+      results: 'Dear Parent, results for {student} are available on the Mara Parent Portal: https://mara-christian-school.web.app/parent-portal.html',
+      attendance: 'Dear Parent, please contact Mara Christian High School regarding attendance for {student}. Thank you.',
+      fees: 'Dear Parent, please check the school fee account for {student} on the Mara Parent Portal: https://mara-christian-school.web.app/parent-portal.html',
+      school: 'Dear Parent, [write your school announcement here]. Thank you, Mara Christian High School.'
+    };
+    const noticeElement = id => document.getElementById(id);
+    let noticeInitialized = false;
+    function normalizeParentPhone(value) {
+      const raw = String(value || '').trim();
+      if (!raw || /[^+\d\s().-]/.test(raw)) return '';
+      let digits = raw.replace(/\D/g, '');
+      if (digits.startsWith('0') && digits.length === 10) digits = '254' + digits.slice(1);
+      else if (digits.startsWith('254') && digits.length === 12) { /* already international */ }
+      else if (raw.startsWith('+') && digits.length >= 8 && digits.length <= 15 && !digits.startsWith('0')) { /* international */ }
+      else return '';
+      return /^[1-9]\d{7,14}$/.test(digits) ? digits : '';
+    }
+    function refreshParentNotificationStudents() {
+      if (currentUser?.role !== 'admin') return;
+      const classSelect = noticeElement('noticeClass');
+      if (!noticeInitialized) {
+        noticeInitialized = true;
+        CLASSES.forEach(c => classSelect.add(new Option(c, c)));
+        noticeElement('noticeTemplate').value = parentNoticeTemplates.results;
+        classSelect.addEventListener('change', updateNoticeStudentOptions);
+        noticeElement('noticeSearch').addEventListener('input', updateNoticeStudentOptions);
+        noticeElement('noticeStudent').addEventListener('change', updateNoticePreview);
+        noticeElement('noticeType').addEventListener('change', () => {
+          noticeElement('noticeTemplate').value = parentNoticeTemplates[noticeElement('noticeType').value];
+          updateNoticePreview();
+        });
+        noticeElement('noticeTemplate').addEventListener('input', updateNoticePreview);
+        noticeElement('noticeNext').addEventListener('click', () => {
+          const select = noticeElement('noticeStudent');
+          if (select.options.length > 1) select.selectedIndex = select.selectedIndex >= select.options.length - 1 ? 1 : select.selectedIndex + 1;
+          updateNoticePreview();
+        });
+        noticeElement('noticeCopyPhone').addEventListener('click', async () => {
+          const student = studentsCache.find(s => s.id === noticeElement('noticeStudent').value);
+          const phone = normalizeParentPhone(student?.parentPhone);
+          if (!phone) { showToast('Select a student with a valid parent phone number', 'error'); return; }
+          try { await navigator.clipboard.writeText('+' + phone); showToast('Phone number copied'); }
+          catch (_) {
+            const input = document.createElement('textarea');
+            input.value = '+' + phone; input.style.position = 'fixed'; input.style.opacity = '0';
+            document.body.appendChild(input); input.select();
+            const copied = document.execCommand('copy'); input.remove();
+            showToast(copied ? 'Phone number copied' : 'Could not copy phone number', copied ? 'success' : 'error');
+          }
+        });
+        noticeElement('noticeCopy').addEventListener('click', async () => {
+          const preview = noticeElement('noticePreview');
+          if (!preview.value) { showToast('Select a student first', 'error'); return; }
+          try { await navigator.clipboard.writeText(preview.value); showToast('Message copied'); }
+          catch (_) {
+            preview.focus(); preview.select();
+            if (document.execCommand('copy')) showToast('Message copied');
+            else showToast('Message selected. Copy it using your device.', 'warning');
+          }
+        });
+      }
+      updateNoticeStudentOptions();
+    }
+    function updateNoticeStudentOptions() {
+      const select = noticeElement('noticeStudent'), previous = select.value;
+      const className = noticeElement('noticeClass').value;
+      const search = noticeElement('noticeSearch').value.trim().toLowerCase();
+      const matching = studentsCache.filter(s => s.active !== false && (!className || s.class === className) &&
+        (!search || [s.firstName,s.middleName,s.lastName,s.admNo].join(' ').toLowerCase().includes(search)))
+        .sort((a,b) => String(a.lastName || '').localeCompare(String(b.lastName || '')) || String(a.firstName || '').localeCompare(String(b.firstName || '')));
+      select.replaceChildren(new Option('Select a student', ''));
+      matching.forEach(s => select.add(new Option([s.firstName,s.middleName,s.lastName].filter(Boolean).join(' ') + ' · ' + (s.admNo || s.class || ''), s.id)));
+      if (matching.some(s => s.id === previous)) select.value = previous;
+      updateNoticePreview();
+    }
+    function updateNoticePreview() {
+      const student = studentsCache.find(s => s.id === noticeElement('noticeStudent').value);
+      const name = student ? [student.firstName,student.middleName,student.lastName].filter(Boolean).join(' ') : '';
+      const template = noticeElement('noticeTemplate').value.trim();
+      const text = student ? template.replace(/\{student\}/gi, () => name || 'your child') : '';
+      noticeElement('noticePreview').value = text;
+      const phone = normalizeParentPhone(student?.parentPhone);
+      noticeElement('noticeRecipient').textContent = student
+        ? 'Parent/guardian: ' + (student.parent || 'Not recorded') + ' · Phone: ' + (student.parentPhone || 'Not recorded')
+        : 'Select a student to see the parent contact.';
+      const whatsapp = noticeElement('noticeWhatsApp'), sms = noticeElement('noticeSms');
+      const ready = !!(student && phone && text && !text.includes('[write your school announcement here]'));
+      [whatsapp, sms].forEach(link => {
+        link.setAttribute('aria-disabled', String(!ready));
+        link.style.opacity = ready ? '1' : '0.5';
+        link.style.pointerEvents = ready ? '' : 'none';
+        link.tabIndex = ready ? 0 : -1;
+        link.removeAttribute('href');
+      });
+      if (ready) {
+        whatsapp.href = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
+        sms.href = 'sms:+' + phone + '?body=' + encodeURIComponent(text);
+      }
+    }
+
     async function loadParentAnnouncements() {
       if (currentUser?.role !== 'admin') return;
       const list = document.getElementById('parentAnnouncementList');
@@ -7082,7 +7218,7 @@ function printAnalytics() {
     // ============================================================
     window.showTab = function(tabName) {
       const role = currentUser?.role || '';
-      if (tabName === 'parentAnnouncements' && role !== 'admin') return;
+      if (['parentAnnouncements','parentNotifications'].includes(tabName) && role !== 'admin') return;
       const financeOnly = role === 'finance';
       const clinicOnly = CLINIC_PORTAL_ROLES.includes(role);
       const canAccessFees = ['admin', 'director', 'finance'].includes(role);
@@ -7140,6 +7276,7 @@ function printAnalytics() {
     case 'maintenance': renderMaintenance(); break;
     case 'maintenanceDept': renderMaintenanceDept(); break;
     case 'analytics': renderAnalytics(); break;
+    case 'parentNotifications': refreshParentNotificationStudents(); break;
     case 'parentAnnouncements': loadParentAnnouncements(); break;
     case 'users': renderUsers(); break;
     case 'registrations': renderRegistrations(); break;
