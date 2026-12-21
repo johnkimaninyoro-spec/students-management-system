@@ -1444,7 +1444,7 @@
     import {
       getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged,
       updatePassword, reauthenticateWithCredential, EmailAuthProvider,
-      createUserWithEmailAndPassword
+      createUserWithEmailAndPassword, sendPasswordResetEmail
     } from "firebase/auth";
     import {
       getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc,
@@ -4623,6 +4623,7 @@ function renderSuspensions() {
     window.renderAnalytics = renderAnalytics;
 
     function renderUsers() {
+      const canReset = currentUser?.role === 'admin';
       document.getElementById('usersTableBody').innerHTML = usersCache.map(u => {
         const statusBadge = u.approvalStatus === 'pending' ? 'badge-pending' : 
                             u.approvalStatus === 'approved' ? 'badge-approved' : 'badge-rejected';
@@ -4630,20 +4631,48 @@ function renderSuspensions() {
                             u.approvalStatus === 'approved' ? '✅ Approved' : '❌ Rejected';
         return `
           <tr>
-            <td>${u.email || u.id}</td>
-            <td>${u.fullName || '-'}</td>
-            <td><span class="badge badge-primary">${u.role || 'user'}</span></td>
+            <td>${staffEscape(u.email || u.id)}</td>
+            <td>${staffEscape(u.fullName || '-')}</td>
+            <td><span class="badge badge-primary">${staffEscape(u.role || 'user')}</span></td>
             <td><span class="badge ${statusBadge}">${statusLabel}</span></td>
-            <td>${u.class || '-'}</td>
+            <td>${staffEscape(u.class || '-')}</td>
             <td>${formatTimestamp(u.lastLogin)}</td>
             <td>
-              <button class="btn btn-primary btn-sm" onclick="showAddUserModal('${u.id}')">Edit</button>
-              ${u.id !== currentUser?.uid ? `<button class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">Del</button>` : ''}
+              ${canReset ? `<button class="btn btn-primary btn-sm" data-edit-user="${staffEscape(u.id)}">Edit</button>
+                ${u.email ? `<button class="btn btn-secondary btn-sm" data-reset-user="${staffEscape(u.id)}">Reset password</button>` : ''}
+                ${u.id !== currentUser?.uid ? `<button class="btn btn-danger btn-sm" data-delete-user="${staffEscape(u.id)}">Del</button>` : ''}` : 'View only'}
             </td>
           </tr>
         `;
       }).join('') || '<tr><td colspan="7" style="text-align:center;color:#999;padding:20px;">No users found</td></tr>';
+      const body = document.getElementById('usersTableBody');
+      body.querySelectorAll('[data-edit-user]').forEach(b => b.onclick = () => showAddUserModal(b.dataset.editUser));
+      body.querySelectorAll('[data-reset-user]').forEach(b => b.onclick = () => showUserPasswordReset(b.dataset.resetUser));
+      body.querySelectorAll('[data-delete-user]').forEach(b => b.onclick = () => deleteUser(b.dataset.deleteUser));
     }
+
+    window.showUserPasswordReset = function(userId) {
+      if (currentUser?.role !== 'admin') { showToast('Only administrators can request resets here', 'error'); return; }
+      const user = usersCache.find(u => u.id === userId);
+      if (!user?.email) { showToast('This account has no email address', 'error'); return; }
+      openModal('Reset password', '<p>Request a password reset link for <strong>' + staffEscape(user.fullName || user.email) +
+        '</strong>?</p><p>The link will be emailed to <strong>' + staffEscape(user.email) +
+        '</strong>. The user chooses a new password without entering the old one.</p>' +
+        '<button type="button" class="btn btn-primary" id="confirmUserReset">Send reset link</button>');
+      document.getElementById('confirmUserReset').onclick = async function() {
+        if (currentUser?.role !== 'admin' || !auth.currentUser) return;
+        this.disabled = true;
+        try {
+          await sendPasswordResetEmail(auth, user.email);
+          await addAuditLog('Password reset requested', 'Account: ' + user.email);
+          closeModal();
+          showToast('Reset request submitted for ' + user.email);
+        } catch (err) {
+          this.disabled = false;
+          showToast(err.message || 'Could not request password reset', 'error');
+        }
+      };
+    };
 
     function renderRegistrations() {
       const statusFilter = document.getElementById('registrationStatusFilter').value;
@@ -5431,7 +5460,7 @@ function printAnalytics() {
     // USER MANAGEMENT MODALS
     // ============================================================
     window.showAddUserModal = function(editId) {
-      if (!canAdd('users')) { showToast('You do not have permission to manage users', 'error'); return; }
+      if (currentUser?.role !== 'admin') { showToast('Only administrators can manage users', 'error'); return; }
       const user = editId ? usersCache.find(u => u.id === editId) : null;
       const roleOptions = ROLES.map(r => `<option value="${r}" ${user?.role === r ? 'selected' : ''}>${r.charAt(0).toUpperCase() + r.slice(1)}</option>`).join('');
       
@@ -5439,7 +5468,7 @@ function printAnalytics() {
         <div class="form-grid">
           <div class="form-group"><label>Email *</label><input type="email" id="u_email" value="${user?.email || ''}" ${user ? 'readonly' : ''}></div>
           <div class="form-group"><label>Full Name *</label><input type="text" id="u_name" value="${user?.fullName || ''}"></div>
-          ${!user ? `<div class="form-group"><label>Password * (min 6 chars)</label><input type="text" id="u_password" placeholder="Enter temporary password"></div>` : ''}
+          ${!user ? `<div class="form-group"><label>Password * (min 6 chars)</label><input type="password" autocomplete="new-password" id="u_password" placeholder="Enter temporary password"></div>` : ''}
           <div class="form-group"><label>Role *</label><select id="u_role" onchange="toggleParentLinks()">${roleOptions}</select></div>
           <div class="form-group"><label>Class (for teachers)</label><select id="u_class"><option value="">None</option>${CLASSES.map(c => `<option value="${c}" ${user?.class === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
           <div class="form-group" id="parentLinksGroup" style="display:${user?.role === 'parent' ? 'block' : 'none'}">
@@ -5481,6 +5510,7 @@ function printAnalytics() {
     };
 
     window.deleteUser = async function(userId) {
+      if (currentUser?.role !== 'admin') { showToast('Only administrators can delete users', 'error'); return; }
       if (!confirm('Delete this user permanently?')) return;
       try { 
         await deleteDoc(doc(db, 'users', userId)); 
