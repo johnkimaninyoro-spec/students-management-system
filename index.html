@@ -1268,8 +1268,12 @@
                   <button type="button" id="noticeCopyShared" class="btn btn-secondary">Copy shared message</button>
                   <button type="button" id="noticeCopyNumbers" class="btn btn-secondary">Copy selected numbers</button>
                   <button type="button" id="noticeExportContacts" class="btn btn-secondary">Download selected contacts</button>
-                  <button type="button" id="noticeBulkSms" class="btn btn-primary" style="display:none;">Open bulk SMS on Android</button>
+                  <button type="button" id="noticeSendBatch" class="btn btn-primary">Send batch to Android</button>
+                  <button type="button" id="noticeCancelBatch" class="btn btn-secondary" style="display:none;">Cancel queued batch</button>
                 </div>
+                <p><a href="https://github.com/johnkimaninyoro-spec/students-management-system/raw/refs/heads/main/android-sms-companion/Mara-SMS-Companion.apk">Download Android SMS Companion</a></p>
+                <p style="font-size:0.9em;color:#526474;">Sign in to the companion with the same school account. Select recipients, enter one shared message and send the batch to Android. Confirm once on the phone. SMS charges apply per message.</p>
+                <p id="noticeBatchStatus" aria-live="polite">No SMS batch queued.</p>
                 <p style="font-size:0.9em;color:#526474;">For WhatsApp, download the contacts, import them into your phone, then create a broadcast list in WhatsApp and paste the shared message. Each list supports up to 256 contacts. Parents must have the school number saved. Broadcast lists are unavailable on WhatsApp for Windows or Web. Phone Link does not support group messages. On Android, open this page to try the bulk SMS composer. Choose individual mass texts if your messaging app offers that option. Group messages may reveal recipients’ numbers. SMS charges may apply.</p>
               </div>
               <p id="noticeHelp" style="color:#526474;font-size:0.9em;">Sending is manual, one parent at a time. Use Next student after sending. SMS uses your phone's bundle or airtime. WhatsApp requires internet. On Windows, if Open SMS app does not open Phone Link, copy the phone number and message into Phone Link. Pair your phone with Phone Link first.</p>
@@ -6778,7 +6782,7 @@ function printAnalytics() {
     window.handleLogout = async function() {
       try {
         stopListeners();
-        noticeSelected.clear(); noticeActiveId = '';
+        noticeSelected.clear(); noticeActiveId = ''; smsBatchState = null; smsBatchLoaded = false;
         balanceNoticeSets.dashboard.clear(); balanceNoticeSets.fees.clear();
         noticeElement('noticeTemplate').value = parentNoticeTemplates.results;
         studentsCache = [];
@@ -6995,6 +6999,18 @@ function printAnalytics() {
     // ============================================================
     function startListeners() {
       if (isTestMode) return;
+      if (canSendParentNotices() && auth.currentUser) {
+        unsubscribers.push(onSnapshot(doc(db, 'smsBatches', auth.currentUser.uid), snap => {
+          smsBatchState = snap.exists() ? snap.data() : null; smsBatchLoaded = true;
+          if (activeTab === 'parentNotifications') renderSmsBatchStatus();
+        }, error => {
+          smsBatchLoaded = false;
+          if (activeTab === 'parentNotifications') {
+            noticeElement('noticeBatchStatus').textContent = 'Could not load SMS queue: ' + error.message;
+            noticeElement('noticeSendBatch').disabled = true;
+          }
+        }));
+      }
       if (currentUser?.role === 'admin') { reconcileFormerStudentAccounts(); prepareMpesaRegister(); }
       if (['admin','director'].includes(currentUser?.role || '')) {
         unsubscribers.push(onSnapshot(collection(db, 'feePayments'), (snap) => {
@@ -7195,6 +7211,7 @@ function printAnalytics() {
     }
     function refreshParentNotificationStudents() {
       if (!canSendParentNotices()) return;
+      renderSmsBatchStatus();
       const classSelect = noticeElement('noticeClass');
       if (!noticeInitialized) {
         noticeInitialized = true;
@@ -7230,9 +7247,8 @@ function printAnalytics() {
           copyNoticeText(phones.map(p => '+' + p).join('\n'), 'Selected phone numbers');
         };
         noticeElement('noticeExportContacts').onclick = downloadNoticeContacts;
-        const bulkSms = noticeElement('noticeBulkSms');
-        bulkSms.style.display = /Android/i.test(navigator.userAgent) ? '' : 'none';
-        bulkSms.onclick = openBulkNoticeSms;
+        noticeElement('noticeSendBatch').onclick = queueNoticeSmsBatch;
+        noticeElement('noticeCancelBatch').onclick = cancelNoticeSmsBatch;
         noticeElement('noticeCopyShared').onclick = () => {
           const text = noticeElement('noticeTemplate').value.trim();
           if (!text || text.includes('{student}') || text.includes('[write your school announcement here]')) {
@@ -7248,15 +7264,49 @@ function printAnalytics() {
       }
       renderNoticeSelection();
     }
-    function openBulkNoticeSms() {
+    let smsBatchState = null;
+    let smsBatchLoaded = false;
+    function renderSmsBatchStatus() {
+      const status = noticeElement('noticeBatchStatus');
+      if (!status) return;
+      const batch = smsBatchState;
+      status.textContent = !smsBatchLoaded ? 'Checking SMS queue…' : !batch ? 'No SMS batch queued.' :
+        'SMS batch: ' + batch.status + ' · ' + (batch.sent || 0) + ' sent to carrier · ' +
+        (batch.failed || 0) + ' failed · ' + (batch.unknown || 0) + ' uncertain · ' + batch.total + ' recipients.';
+      const active = batch && ['queued','processing'].includes(batch.status);
+      noticeElement('noticeSendBatch').disabled = !smsBatchLoaded || !!active;
+      noticeElement('noticeCancelBatch').style.display = batch?.status === 'queued' ? '' : 'none';
+    }
+    async function queueNoticeSmsBatch() {
+      if (!canSendParentNotices() || !auth.currentUser || !smsBatchLoaded ||
+          (smsBatchState && ['queued','processing'].includes(smsBatchState.status))) return;
       const message = noticeElement('noticeTemplate').value.trim();
-      if (!message || /\{student\}/i.test(message) || message.includes('[write your school announcement here]')) {
-        showToast('Enter a shared message without student placeholders', 'error'); return;
+      if (!message || message.length > 480 || /\{student\}/i.test(message) || message.includes('[write your school announcement here]')) {
+        showToast('Enter one shared message of up to 480 characters without student placeholders', 'error'); return;
       }
-      const phones = [...new Set([...noticeSelected].map(id => normalizeParentPhone(noticeRecipientById(id)?.parentPhone)).filter(Boolean))];
-      if (!phones.length) { showToast('Select parents with valid phone numbers first', 'error'); return; }
-      if (!confirm('Open your SMS app for ' + phones.length + ' recipients? Some apps create a group that exposes phone numbers. Choose individual mass texts if available. Check the recipients and charges before sending.')) return;
-      window.location.href = 'sms:' + phones.map(p => '+' + p).join(',') + '?body=' + encodeURIComponent(message);
+      const ids = [...noticeSelected];
+      const numbers = ids.map(id => normalizeParentPhone(noticeRecipientById(id)?.parentPhone));
+      if (!ids.length || numbers.some(n => !n)) { showToast('Select students with valid parent phone numbers first', 'error'); return; }
+      const phones = [...new Set(numbers)].map(n => '+' + n);
+      if (phones.length > 100) { showToast('Send up to 100 unique phone numbers per batch', 'error'); return; }
+      if (!confirm('Queue one SMS for each of ' + phones.length + ' unique phone numbers? Confirm the batch on the Android phone. SMS charges may apply.')) return;
+      const button = noticeElement('noticeSendBatch'); button.disabled = true;
+      try {
+        await setDoc(doc(db, 'smsBatches', auth.currentUser.uid), {
+          batchId: crypto.randomUUID(), status: 'queued', claim: '', phones, message,
+          total: phones.length, sent: 0, failed: 0, unknown: 0, createdAt: serverTimestamp()
+        });
+        showToast('Batch queued. Open the Android companion to confirm sending.');
+      } catch (error) { showToast('Could not queue SMS: ' + error.message, 'error'); }
+      finally { renderSmsBatchStatus(); }
+    }
+    async function cancelNoticeSmsBatch() {
+      if (!canSendParentNotices() || !auth.currentUser || smsBatchState?.status !== 'queued') return;
+      if (!confirm('Cancel this queued SMS batch?')) return;
+      try {
+        await updateDoc(doc(db, 'smsBatches', auth.currentUser.uid), { status: 'cancelled', phones: [], message: '' });
+        showToast('Queued batch cancelled');
+      } catch (error) { showToast('Could not cancel batch: ' + error.message, 'error'); }
     }
     function downloadNoticeContacts() {
       const contacts = new Map();

@@ -205,6 +205,46 @@ service cloud.firestore {
     match /attendance/{recordId} {
       allow read: if linkedChild(resource.data.get('studentId', ''));
     }
+    // One private SMS queue per authorized staff account. The Android app claims
+    // a batch before sending and clears contact data when it finishes.
+    function canUseSmsQueue(uid) {
+      return approved() && role() in ['admin', 'finance'] && request.auth.uid == uid;
+    }
+    function validQueuedSms(d) {
+      return d.keys().hasOnly(['batchId','status','claim','phones','message','total',
+          'sent','failed','unknown','createdAt']) &&
+        d.batchId is string && d.batchId.size() >= 16 && d.batchId.size() <= 80 &&
+        d.status == 'queued' && d.claim == '' &&
+        d.phones is list && d.phones.size() > 0 && d.phones.size() <= 100 &&
+        d.total == d.phones.size() && d.message is string &&
+        d.message.size() > 0 && d.message.size() <= 480 &&
+        d.sent == 0 && d.failed == 0 && d.unknown == 0 && d.createdAt == request.time;
+    }
+    function validSmsProgress(d, old) {
+      return d.diff(old).affectedKeys().hasOnly(['status','claim','phones','message','sent','failed','unknown']) &&
+        d.sent is int && d.failed is int && d.unknown is int &&
+        d.sent >= old.sent && d.failed >= old.failed && d.unknown >= old.unknown &&
+        d.sent + d.failed + d.unknown <= d.total &&
+        ((old.status == 'queued' && d.status == 'processing' &&
+          d.claim is string && d.claim.size() > 0 && d.claim.size() <= 80 &&
+          d.sent == 0 && d.failed == 0 && d.unknown == 0 &&
+          d.phones == old.phones && d.message == old.message) ||
+         (old.status == 'processing' && d.claim == old.claim &&
+          ((d.status == 'processing' && d.phones == old.phones && d.message == old.message) ||
+           (d.status in ['completed','cancelled'] && d.phones == [] && d.message == '' &&
+            (d.status == 'cancelled' || d.sent + d.failed + d.unknown == d.total)))) ||
+         (old.status == 'queued' && d.status == 'cancelled' && d.claim == '' &&
+          d.phones == [] && d.message == '' && d.sent == 0 && d.failed == 0 && d.unknown == 0));
+    }
+    match /smsBatches/{uid} {
+      allow get: if canUseSmsQueue(uid);
+      allow create: if canUseSmsQueue(uid) && validQueuedSms(request.resource.data);
+      allow update: if canUseSmsQueue(uid) &&
+        ((resource.data.status in ['completed','cancelled'] && validQueuedSms(request.resource.data) &&
+          request.resource.data.batchId != resource.data.batchId) ||
+         validSmsProgress(request.resource.data, resource.data));
+    }
+
     match /parentAnnouncements/{announcementId} {
       allow read: if parentApproved() || (approved() && role() in ['admin', 'director']);
       allow create, update: if approved() && role() == 'admin' &&
@@ -243,6 +283,7 @@ service cloud.firestore {
     match /{collectionName}/{document=**} {
       allow read: if approved() && !isFinance() &&
         !isClinicPortalRole() &&
+        collectionName != 'smsBatches' &&
         collectionName != 'parentAnnouncements' &&
         collectionName != 'users' &&
         collectionName != 'pendingRegistrations' &&
@@ -258,6 +299,7 @@ service cloud.firestore {
         collectionName != 'clinic';
       allow write: if approved() && !isFinance() && role() != 'director' &&
         !isClinicPortalRole() &&
+        collectionName != 'smsBatches' &&
         collectionName != 'parentAnnouncements' &&
         collectionName != 'users' &&
         collectionName != 'pendingRegistrations' &&
