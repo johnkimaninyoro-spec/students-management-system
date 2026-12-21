@@ -21,6 +21,8 @@ for(const term of ['Term 1','Term 2','Term 3']) elements.analyticsTerm.add(new O
 for(const id of ['analyticsSummary','analyticsBreakdown','analyticsSubjectEmpty','analyticsTrendEmpty','analyticsClassEmpty']) elements[id]={};
 for(const id of ['analyticsStudentChart','analyticsTrendChart','analyticsClassChart']) elements[id]={parentElement:{style:{}}};
 const context={
+  MaraCurriculum:require('../curriculum.js'),
+  assessmentScore:require('../curriculum.js').assessmentPercent,
   activeTab:'analytics', CURRENT_YEAR:'2026', ACADEMIC_YEARS:['2025','2026'], CLASSES:['Grade 7 East','Form 4'],
   studentsCache:[{id:'a',firstName:'A',class:'Grade 7 East'},{id:'b',firstName:'B',class:'Form 4'},{id:'c',active:false,class:'Form 4'}],
   gradesCache:[

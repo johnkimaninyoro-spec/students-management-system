@@ -677,7 +677,7 @@
           </div>
           <div class="charts-grid" id="dashboardCharts">
             <div class="card"><div class="card-header"><h3>Students Per Class</h3></div><div class="chart-container"><canvas id="dashClassChart"></canvas></div></div>
-            <div class="card"><div class="card-header"><h3>Grade Distribution</h3></div><div class="chart-container"><canvas id="dashGradeChart"></canvas></div></div>
+            <div class="card"><div class="card-header"><h3>Assessment Levels and Grades</h3></div><div class="chart-container"><canvas id="dashGradeChart"></canvas></div></div>
             <div class="card"><div class="card-header"><h3>Attendance Trend (7 Days)</h3></div><div class="chart-container"><canvas id="dashAttendanceChart"></canvas></div></div>
             <div class="card"><div class="card-header"><h3>Gender Distribution</h3></div><div class="chart-container"><canvas id="dashGenderChart"></canvas></div></div>
           </div>
@@ -830,8 +830,23 @@
   <option value="2028">2028</option>
 </select>
 </div>
+            <details class="card" style="margin:12px 0" ontoggle="if(this.open) refreshSubjectAudit()">
+              <summary style="cursor:pointer;font-weight:700">Check missing subject results</summary>
+              <p>Choose the class, term and year. Select the subjects actually taught. For electives, check one learner at a time.</p>
+              <div class="form-row">
+                <div class="form-group"><label>Class</label><select id="auditClass" onchange="refreshSubjectAudit(true)"></select></div>
+                <div class="form-group"><label>Learner</label><select id="auditStudent" onchange="renderSubjectAudit()"></select></div>
+                <div class="form-group"><label>Term</label><select id="auditTerm" onchange="renderSubjectAudit()"><option>Term 1</option><option>Term 2</option><option>Term 3</option></select></div>
+                <div class="form-group"><label>Year</label><select id="auditYear" onchange="renderSubjectAudit()"></select></div>
+                <div class="form-group"><label>Assessment</label><select id="auditExam" onchange="renderSubjectAudit()"><option value="">Any assessment</option><option>Opener</option><option>Midterm</option><option>End Term</option></select></div>
+              </div>
+              <p><b>Expected subjects</b> · Select only the learner's actual subjects.</p>
+              <div id="auditSubjects" style="display:flex;flex-wrap:wrap;gap:10px"></div>
+              <div id="auditResults" aria-live="polite" style="margin-top:12px"></div>
+              <p><small>Choices are for this check. Select the appropriate religious and elective subjects for each learner. Curriculum choices follow KICD designs and KNEC KCSE regulations.</small></p>
+            </details>
             <div class="table-container">
-              <table id="gradesTable"><thead><tr><th>Student</th><th>Class</th><th>Subject</th><th>Term</th><th>Exam Type</th><th>Test 1</th><th>Test 2</th><th>Test 3</th><th>Final Exam</th><th>Total</th><th>Grade</th><th>Actions</th></tr></thead>
+              <table id="gradesTable"><thead><tr><th>Student</th><th>Class</th><th>Subject</th><th>Term</th><th>Exam Type</th><th>Test 1</th><th>Test 2</th><th>Test 3</th><th>Final Exam</th><th>Score (%)</th><th>Level / Grade</th><th>Actions</th></tr></thead>
               <tbody id="gradesTableBody"></tbody></table>
             </div>
           </div>
@@ -897,7 +912,7 @@
           <div class="charts-grid">
             <div class="card"><div class="card-header"><h3>📊 Subject Averages</h3></div><div class="chart-container"><canvas id="perfSubjectChart"></canvas></div></div>
             <div class="card"><div class="card-header"><h3>📈 Student Performance Comparison</h3></div><div class="chart-container"><canvas id="perfStudentChart"></canvas></div></div>
-            <div class="card"><div class="card-header"><h3>🏆 Grade Distribution</h3></div><div class="chart-container"><canvas id="perfGradeChart"></canvas></div></div>
+            <div class="card"><div class="card-header"><h3>Assessment Levels and Grades</h3></div><div class="chart-container"><canvas id="perfGradeChart"></canvas></div></div>
             <div class="card"><div class="card-header"><h3>📊 Pass/Fail Ratio</h3></div><div class="chart-container"><canvas id="perfPassFailChart"></canvas></div></div>
           </div>
           <div class="card">
@@ -1390,6 +1405,7 @@
 
   <div class="toast-container" id="toastContainer"></div>
 
+  <script src="curriculum.js"></script>
   <script type="importmap">
     {
       "imports": {
@@ -1443,15 +1459,10 @@
     const CLASSES = [
       'Grade 7 East', 'Grade 7 West', 'Grade 8 East', 'Grade 8 West',
       'Grade 9 East', 'Grade 9 West', 'Grade 10 East', 'Grade 10 West',
-      'Grade 11 East', 'Grade 11 West', 'Form 3 East', 'Form 3 West', 'Form 4 East', 'Form 4 West'
+      'Grade 11 East', 'Grade 11 West', 'Grade 12 East', 'Grade 12 West', 'Form 4 East', 'Form 4 West'
     ];
 
-    const SUBJECTS = [
-      'Mathematics', 'English', 'Kiswahili', 'Biology', 'Chemistry', 'Physics',
-      'KSL', 'Creative Arts & Sports', 'Core Maths', 'Science', 'Social Studies',
-      'CRE', 'Agriculture', 'Business Studies', 'Computer Studies', 'History', 'Geography',
-      'Literature', 'Home Science', 'Art & Craft', 'CSL', 'PRT/Coding'
-    ];
+    const SUBJECTS = MaraCurriculum.subjectsForClass('');
 
     const KENYAN_GRADES = [
       { grade: 'A', min: 80, max: 100, class: 'badge-grade-a' },
@@ -1460,12 +1471,12 @@
       { grade: 'B', min: 65, max: 69, class: 'badge-grade-b' },
       { grade: 'B-', min: 60, max: 64, class: 'badge-grade-b-' },
       { grade: 'C+', min: 55, max: 59, class: 'badge-grade-c-plus' },
-      { grade: 'C', min: 50, max: 54, class: 'badge-grade-c' },
-      { grade: 'C-', min: 45, max: 49, class: 'badge-grade-c-' },
-      { grade: 'D+', min: 40, max: 44, class: 'badge-grade-d-plus' },
-      { grade: 'D', min: 35, max: 39, class: 'badge-grade-d' },
-      { grade: 'D-', min: 30, max: 34, class: 'badge-grade-d-' },
-      { grade: 'E', min: 0, max: 29, class: 'badge-grade-e' }
+      { grade: 'C', min: 45, max: 54, class: 'badge-grade-c' },
+      { grade: 'C-', min: 40, max: 44, class: 'badge-grade-c-' },
+      { grade: 'D+', min: 35, max: 39, class: 'badge-grade-d-plus' },
+      { grade: 'D', min: 30, max: 34, class: 'badge-grade-d' },
+      { grade: 'D-', min: 25, max: 29, class: 'badge-grade-d-' },
+      { grade: 'E', min: 0, max: 24, class: 'badge-grade-e' }
     ];
 
     const PREFECT_ROLES = ['Head Prefect', 'Deputy Head Prefect', 'Class Prefect', 'Assistant Class Prefect'];
@@ -1510,13 +1521,6 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
   
   const percentage = Math.round(score);
   
-  // If score is 0, return null (treat as N/A, not 'E')
-  // A student who actually scored 0% will have their score recorded as 0
-  // But we want to show N/A for empty fields, not 'E'
-  if (percentage === 0) {
-    return null;
-  }
-  
   // Only assign grades to actual scores
   for (const grade of KENYAN_GRADES) {
     if (percentage >= grade.min && percentage <= grade.max) {
@@ -1529,18 +1533,11 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
 }
 
     function hasActualScores(grade) {
-  if (!grade) return false;
-  
-  // A score is valid ONLY if it's a positive number (greater than 0)
-  // 0 means "no score entered" or "scored 0%", but we treat empty as N/A
-  // Only count scores that are > 0
-  const hasTest1 = grade.test1 !== undefined && grade.test1 !== null && grade.test1 !== '' && grade.test1 > 0;
-  const hasTest2 = grade.test2 !== undefined && grade.test2 !== null && grade.test2 !== '' && grade.test2 > 0;
-  const hasTest3 = grade.test3 !== undefined && grade.test3 !== null && grade.test3 !== '' && grade.test3 > 0;
-  const hasExam = grade.exam !== undefined && grade.exam !== null && grade.exam !== '' && grade.exam > 0;
-  
-  return (hasTest1 || hasTest2 || hasTest3 || hasExam);
-}
+      return MaraCurriculum.assessmentPercent(grade) !== null;
+    }
+    function assessmentScore(grade) {
+      return MaraCurriculum.assessmentPercent(grade);
+    }
 
         function getGradeBadge(score) {
       // Return N/A for any invalid or empty score
@@ -1554,6 +1551,32 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
       return `<span class="badge ${grade.class}">${grade.grade}</span>`;
     }
 
+    function assessmentGradeBadge(record) {
+      const student = studentsCache.find(s => s.id === record.studentId);
+      const type = MaraCurriculum.curriculumForClass(student?.class);
+      if (type === 'junior' || type === 'senior') {
+        const level = String(record.cbcLevel || '');
+        return ['EE1','EE2','ME1','ME2','AE1','AE2','BE1','BE2'].includes(level)
+          ? '<span class="badge badge-na">' + level + '</span>' : '<span class="badge badge-na">Not recorded</span>';
+      }
+      return getGradeBadgeForDisplay(assessmentScore(record));
+    }
+    function assessmentDistribution(records) {
+      const counts = new Map();
+      for (const record of records) {
+        const student = studentsCache.find(s => s.id === record.studentId);
+        const type = MaraCurriculum.curriculumForClass(student?.class);
+        const level = ['junior','senior'].includes(type) ? record.cbcLevel : null;
+        const grade = type === 'kcse' ? getKenyanGrade(assessmentScore(record))?.grade : null;
+        const label = ['EE1','EE2','ME1','ME2','AE1','AE2','BE1','BE2'].includes(level) ? level : grade;
+        if (label) counts.set(label, (counts.get(label) || 0) + 1);
+      }
+      const order = ['EE1','EE2','ME1','ME2','AE1','AE2','BE1','BE2', ...KENYAN_GRADES.map(g => g.grade)];
+      const labels = order.filter(label => counts.has(label));
+      return {labels, data: labels.map(label => counts.get(label)),
+        colors: labels.map(label => /^(EE|ME|AE|BE)[12]$/.test(label)
+          ? '#168399' : getGradeColor(KENYAN_GRADES.find(g => g.grade === label)?.min))};
+    }
     function getGradeBadgeForDisplay(score) {
       // Return N/A for any invalid or empty score
       if (score === undefined || score === null || score === '' || isNaN(score)) {
@@ -1596,6 +1619,9 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
 
     function classSelectHtml(selected = '') {
       let html = '<option value="">All Classes</option>';
+      if (['Form 3 East','Form 3 West'].includes(selected)) {
+        html += '<option value="' + selected + '" selected>' + selected + ' (previous class)</option>';
+      }
       const groups = { 'Junior Secondary': CLASSES.slice(0, 6), 'Senior Secondary': CLASSES.slice(6) };
       for (const [group, classes] of Object.entries(groups)) {
         html += `<optgroup label="${group}">`;
@@ -1709,7 +1735,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
       const validGrades = studentGrades.filter(g => hasActualScores(g));
       let totalScore = 0;
       for (let g = 0; g < validGrades.length; g++) {
-        totalScore += (validGrades[g].test1 || 0) + (validGrades[g].test2 || 0) + (validGrades[g].test3 || 0) + (validGrades[g].exam || 0);
+        totalScore += assessmentScore(validGrades[g]);
       }
       const avgScore = validGrades.length > 0 ? Math.round(totalScore / validGrades.length) : null;
       
@@ -1800,7 +1826,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
           ${validGrades.length > 0 ? `
             <div class="profile-grid" style="margin-bottom:10px;">
               <div class="item"><strong>Average Score:</strong> ${avgScore}%</div>
-              <div class="item"><strong>Grade:</strong> ${getGradeBadge(avgScore)}</div>
+              <div class="item"><strong>Grade:</strong> ${MaraCurriculum.curriculumForClass(student.class) === 'kcse' ? getGradeBadge(avgScore) : 'See subject levels'}</div>
               <div class="item"><strong>Subjects Taken:</strong> ${validGrades.length}</div>
               <div class="item"><strong>Status:</strong> ${isPass(avgScore) ? '✅ Passing (C and above)' : '❌ Needs Improvement'}</div>
             </div>
@@ -1809,10 +1835,10 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
             </div>
             <div style="margin-top:10px;max-height:200px;overflow-y:auto;">
               <table>
-                <thead><tr><th>Subject</th><th>Term</th><th>Exam Type</th><th>Test 1</th><th>Test 2</th><th>Test 3</th><th>Final</th><th>Total</th><th>Grade</th></tr></thead>
+                <thead><tr><th>Subject</th><th>Term</th><th>Exam Type</th><th>Test 1</th><th>Test 2</th><th>Test 3</th><th>Final</th><th>Score (%)</th><th>Level / Grade</th></tr></thead>
                 <tbody>
                   ${validGrades.map(g => {
-                    const total = (g.test1 || 0) + (g.test2 || 0) + (g.test3 || 0) + (g.exam || 0);
+                    const total = assessmentScore(g);
                     return `<tr>
                       <td>${g.subject}</td>
                       <td>${g.term}</td>
@@ -1821,8 +1847,8 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
                       <td>${g.test2 || 0}</td>
                       <td>${g.test3 || 0}</td>
                       <td>${g.exam || 0}</td>
-                      <td><strong>${total}</strong></td>
-                      <td>${getGradeBadge(total)}</td>
+                      <td><strong>${total.toFixed(1)}%</strong></td>
+                      <td>${assessmentGradeBadge(g)}</td>
                     </tr>`;
                   }).join('')}
                 </tbody>
@@ -1945,7 +1971,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
         if (canvas && validGrades.length > 0) {
           const ctx = canvas.getContext('2d');
           const subjects = validGrades.map(g => g.subject);
-          const scores = validGrades.map(g => (g.test1 || 0) + (g.test2 || 0) + (g.test3 || 0) + (g.exam || 0));
+          const scores = validGrades.map(g => assessmentScore(g));
           const colors = scores.map(s => getGradeColor(s));
           
           new Chart(ctx, {
@@ -1962,7 +1988,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
               responsive: true,
               maintainAspectRatio: false,
               scales: {
-                y: { beginAtZero: true, max: 130 }
+                y: { beginAtZero: true, max: 100 }
               },
               plugins: {
                 legend: { display: false },
@@ -1970,8 +1996,10 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
                   callbacks: {
                     label: function(context) {
                       const score = context.parsed.y;
-                      const grade = getKenyanGrade(score);
-                      return `Score: ${score}% - Grade: ${grade?.grade || 'N/A'}`;
+                      const record = validGrades[context.dataIndex];
+                      const grade = MaraCurriculum.curriculumForClass(student.class) === 'kcse'
+                        ? getKenyanGrade(score)?.grade : record?.cbcLevel;
+                      return 'Score: ' + score + '% · ' + (grade || 'Level not recorded');
                     }
                   }
                 }
@@ -2019,17 +2047,18 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
       if (!['admin', 'director'].includes(currentUser?.role || '')) { showToast('Not allowed to generate this report', 'error'); return; }
       const student = studentsCache.find(s => s.id === studentId);
       if (!student) { showToast('Student not found', 'error'); return; }
-      const isCBCStudent = /^Grade\s*(?:7|8|9|10|11)\b/i.test(String(student.class || ''));
+      const isCBCStudent = ['junior','senior'].includes(MaraCurriculum.curriculumForClass(student.class));
       const year = document.getElementById('resultsYear')?.value || String(CURRENT_YEAR);
       const term = document.getElementById('resultsTerm')?.value || 'Term 1';
       const principalComment = document.getElementById('resultsPrincipalComment')?.value.trim() || 'Keep working hard and aim for continued improvement.';
       const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-      const scoreOf = g => ['test1','test2','test3','exam'].reduce((sum, key) => sum + (Number(g[key]) || 0), 0);
-      const records = gradesCache.filter(g => g.studentId === studentId && g.term === term && String(g.academicYear || '') === String(year) && hasActualScores(g));
+      const scoreOf = g => assessmentScore(g);
+      const records = gradesCache.filter(g => g.studentId === studentId && g.term === term && String(g.academicYear || '') === String(year) && (hasActualScores(g) || (isCBCStudent && g.cbcLevel)));
       const subjectRows = [...new Set(records.map(g => g.subject).filter(Boolean))].sort().map(subject => {
         const set = records.filter(g => g.subject === subject).sort((a,b) => ({'End Term':3,'Midterm':2,'Opener':1}[b.examType] || 0) - ({'End Term':3,'Midterm':2,'Opener':1}[a.examType] || 0));
         const grade = set[0];
-        const score = Math.round(scoreOf(grade));
+        const rawScore = scoreOf(grade);
+        const score = rawScore === null ? null : Math.round(rawScore);
         const staff = teachersCache.find(t => {
           const subjects = Array.isArray(t.subjects) ? t.subjects : String(t.subjects || '').split(',').map(v => v.trim());
           const classes = Array.isArray(t.classes) ? t.classes : String(t.classes || '').split(',').map(v => v.trim());
@@ -2041,14 +2070,15 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
         const cbcLevel = grade.cbcLevel || set.find(g => g.cbcLevel)?.cbcLevel || '';
         return {subject, score, grade: isCBCStudent ? (cbcLevel || '—') : (getKenyanGrade(score)?.grade || '—'), initials, comment};
       });
-      const average = subjectRows.length ? subjectRows.reduce((sum,row) => sum + row.score,0) / subjectRows.length : null;
+      const scoredRows = subjectRows.filter(row => row.score !== null);
+      const average = scoredRows.length ? scoredRows.reduce((sum,row) => sum + row.score,0) / scoredRows.length : null;
       const classmates = studentsCache.filter(s => s.class === student.class);
       const classAverages = classmates.map(s => {
         const grades = gradesCache.filter(g => g.studentId === s.id && g.term === term && String(g.academicYear || '') === String(year) && hasActualScores(g));
         const bySubject = [...new Set(grades.map(g => g.subject))].map(subject => {
           const same = grades.filter(g => g.subject === subject).sort((a,b) => ({'End Term':3,'Midterm':2,'Opener':1}[b.examType] || 0) - ({'End Term':3,'Midterm':2,'Opener':1}[a.examType] || 0));
-          return same.length ? scoreOf(same[0]) : 0;
-        });
+          return same.length ? scoreOf(same[0]) : null;
+        }).filter(score => score !== null);
         return {id:s.id, avg:bySubject.length ? bySubject.reduce((a,b)=>a+b,0)/bySubject.length : null};
       }).filter(row => row.avg !== null).sort((a,b) => b.avg-a.avg);
       const classAverage = classAverages.length ? classAverages.reduce((sum,row)=>sum+row.avg,0)/classAverages.length : null;
@@ -2063,7 +2093,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
       const clinic = clinicCache.filter(r=>r.studentId===studentId).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).slice(0,3);
       const dateText = value => { try { return value ? formatDate(value) : '—'; } catch (_) { return '—'; } };
       const logo = 'https://raw.githubusercontent.com/johnkimaninyoro-spec/students-management-system/main/MCHSLogo.png';
-      const gradeRows = subjectRows.length ? subjectRows.map(row=>`<tr><td>${esc(row.subject)}</td><td>${row.score}</td><td>${esc(row.grade)}</td><td>${esc(row.initials)}</td><td>${esc(row.comment || '—')}</td></tr>`).join('') : '<tr><td colspan="5" class="empty">No grades recorded for this term.</td></tr>';
+      const gradeRows = subjectRows.length ? subjectRows.map(row=>`<tr><td>${esc(row.subject)}</td><td>${row.score === null ? '—' : row.score + '%'}</td><td>${esc(row.grade)}</td><td>${esc(row.initials)}</td><td>${esc(row.comment || '—')}</td></tr>`).join('') : '<tr><td colspan="5" class="empty">No grades recorded for this term.</td></tr>';
       const disciplineHtml = discipline.length ? discipline.map(r=>`<li><b>${esc(r.label)}</b> · ${esc(dateText(r.date))}: ${esc(r.detail || 'Record on file')}</li>`).join('') : '<li>No disciplinary records</li>';
       const clinicHtml = clinic.length ? clinic.map(r=>`<li><b>${esc(dateText(r.date))}</b> · ${esc(r.condition || r.complaint || 'Visit')} — ${esc(r.diagnosis || r.medication || 'See clinic record')}</li>`).join('') : '<li>No clinic records</li>';
       const fullName = student.fullName || [student.firstName,student.middleName,student.lastName].filter(Boolean).join(' ');
@@ -2104,7 +2134,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
       const validGrades = studentGrades.filter(g => hasActualScores(g));
       let totalScore = 0;
       for (let g = 0; g < validGrades.length; g++) {
-        totalScore += (validGrades[g].test1 || 0) + (validGrades[g].test2 || 0) + (validGrades[g].test3 || 0) + (validGrades[g].exam || 0);
+        totalScore += assessmentScore(validGrades[g]);
       }
       const avgScore = validGrades.length > 0 ? Math.round(totalScore / validGrades.length) : null;
 
@@ -2195,15 +2225,15 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
             ${validGrades.length > 0 ? `
               <div class="grid" style="margin-bottom:8px;">
                 <div class="item"><strong>Average Score:</strong> ${avgScore}%</div>
-                <div class="item"><strong>Overall Grade:</strong> ${getGradeBadge(avgScore)}</div>
+                <div class="item"><strong>Overall Grade:</strong> ${MaraCurriculum.curriculumForClass(student.class) === 'kcse' ? getGradeBadge(avgScore) : 'See subject levels'}</div>
                 <div class="item"><strong>Subjects:</strong> ${validGrades.length}</div>
                 <div class="item"><strong>Status:</strong> ${isPass(avgScore) ? '✅ Passing (C and above)' : '❌ Needs Improvement'}</div>
               </div>
               <table>
-                <thead><tr><th>Subject</th><th>Term</th><th>Exam Type</th><th>Test 1</th><th>Test 2</th><th>Test 3</th><th>Final</th><th>Total</th><th>Grade</th></tr></thead>
+                <thead><tr><th>Subject</th><th>Term</th><th>Exam Type</th><th>Test 1</th><th>Test 2</th><th>Test 3</th><th>Final</th><th>Score (%)</th><th>Level / Grade</th></tr></thead>
                 <tbody>
                   ${validGrades.map(g => {
-                    const total = (g.test1 || 0) + (g.test2 || 0) + (g.test3 || 0) + (g.exam || 0);
+                    const total = assessmentScore(g);
                     return `<tr>
                       <td>${g.subject}</td>
                       <td>${g.term}</td>
@@ -2212,8 +2242,8 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
                       <td>${g.test2 || 0}</td>
                       <td>${g.test3 || 0}</td>
                       <td>${g.exam || 0}</td>
-                      <td><strong>${total}</strong></td>
-                      <td>${getGradeBadge(total)}</td>
+                      <td><strong>${total.toFixed(1)}%</strong></td>
+                      <td>${assessmentGradeBadge(g)}</td>
                     </tr>`;
                   }).join('')}
                 </tbody>
@@ -2529,7 +2559,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
       if (!canAdd('grades')) { showToast('You do not have permission to add grades', 'error'); return; }
       const grade = editId ? gradesCache.find(g => g.id === editId) : null;
       const selectedGradeStudent = grade ? studentsCache.find(s => s.id === grade.studentId) : null;
-      const isGradeStudentCBC = !selectedGradeStudent || /^Grade\s*(?:7|8|9|10|11)\b/i.test(String(selectedGradeStudent.class || ''));
+      const isGradeStudentCBC = !selectedGradeStudent || ['junior','senior'].includes(MaraCurriculum.curriculumForClass(selectedGradeStudent.class));
       const gradeTeacherComment = String(grade?.teacherComment || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
       
       // Get the student name if editing
@@ -2569,7 +2599,8 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
           
           <div class="form-group">
             <label>Subject *</label>
-            <select id="g_subject">${SUBJECTS.map(s => `<option value="${s}" ${grade?.subject === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
+            <select id="g_subject"></select>
+            <small>Subject choices follow the selected learner's curriculum.</small>
           </div>
           
           <div class="form-group">
@@ -2596,18 +2627,23 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
               ${EXAM_TYPES.map(t => `<option value="${t}" ${grade?.examType === t ? 'selected' : ''}>${t}</option>`).join('')}
             </select>
           </div>
-          <div class="form-group"><label>CBC achievement level${isGradeStudentCBC ? ' * for Grades 7–11' : ' (not used for Form 4)'}</label><select id="g_cbcLevel" ${isGradeStudentCBC ? '' : 'disabled'}><option value="">${isGradeStudentCBC ? 'Select CBC level' : 'Form 4 uses 8-4-4 letter grades'}</option>${['EE1','EE2','ME1','ME2','AE1','AE2','BE1','BE2'].map(level => `<option value="${level}" ${grade?.cbcLevel === level ? 'selected' : ''}>${level}</option>`).join('')}</select><small>Choose the level from the learner's assessment; it is not inferred from a percentage.</small></div>
+          <div class="form-group"><label>CBC achievement level</label><select id="g_cbcLevel" ${isGradeStudentCBC ? '' : 'disabled'}><option value="">${isGradeStudentCBC ? 'Select CBC level' : 'Form 4 uses 8-4-4 letter grades'}</option>${['EE1','EE2','ME1','ME2','AE1','AE2','BE1','BE2'].map(level => `<option value="${level}" ${grade?.cbcLevel === level ? 'selected' : ''}>${level}</option>`).join('')}</select><small>For CBC learners, choose the level from the assessment. Form 4 uses the school’s 8-4-4 grading scale.</small></div>
+          <div class="form-group" id="kjseaSuggestion" hidden>
+            <button type="button" class="btn btn-sm" onclick="suggestKjseaLevel()">Suggest Grade 9 level from marks</button>
+            <small>Uses KNEC KJSEA score bands as a reference. Confirm the assessment level before saving.</small>
+          </div>
           
           <div class="form-group"><label>Test 1 (max 30)</label>
-  <input type="number" id="g_test1" value="${grade?.test1 !== undefined && grade?.test1 !== null && grade.test1 !== 0 ? grade.test1 : ''}" min="1" max="30" placeholder="Enter score (1-30)">
+  <input type="number" id="g_test1" value="${grade?.test1 !== undefined && grade?.test1 !== null ? grade.test1 : ''}" min="0" max="30" placeholder="Enter score (0-30)">
   <small style="color:#999;font-size:0.7em;">Leave empty if not applicable</small>
 </div>
           <div class="form-group"><label>Test 2 (max 30)</label><input type="number" id="g_test2" value="${grade?.test2 !== undefined && grade?.test2 !== null ? grade.test2 : ''}" min="0" max="30"></div>
           <div class="form-group"><label>Test 3 (max 30)</label><input type="number" id="g_test3" value="${grade?.test3 !== undefined && grade?.test3 !== null ? grade.test3 : ''}" min="0" max="30"></div>
           <div class="form-group"><label>Final Exam (max 70)</label>
-  <input type="number" id="g_exam" value="${grade?.exam !== undefined && grade?.exam !== null && grade.exam !== 0 ? grade.exam : ''}" min="1" max="70" placeholder="Enter score (1-70)">
+  <input type="number" id="g_exam" value="${grade?.exam !== undefined && grade?.exam !== null ? grade.exam : ''}" min="0" max="70" placeholder="Enter score (0-70)">
   <small style="color:#999;font-size:0.7em;">Leave empty if not applicable</small>
 </div>
+          <div style="grid-column:1/-1"><small>Score calculation averages the entered tests out of 30 and adds the final exam out of 70. Empty components are excluded.</small></div>
           <div class="form-group" style="grid-column:1/-1"><label>Teacher comment (optional)</label><textarea id="g_teacherComment" rows="2" maxlength="180" placeholder="Short comment on this student's performance">${gradeTeacherComment}</textarea></div>
         </div>
         
@@ -2619,6 +2655,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
         <button class="btn btn-success" onclick="saveGradeWithSearch('${editId || ''}')" style="width:100%;margin-top:16px;">${editId ? 'Update' : 'Save'} Grade</button>
       `;
       openModal(editId ? 'Edit Grade' : 'Add Grade', html);
+      refreshCurriculumGradeForm(studentClass, grade?.subject);
     };
 
     window.saveGrade = async function(editId) {
@@ -2655,10 +2692,17 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
   }
 
   const gradeStudent = studentsCache.find(s => s.id === studentId);
-  const isCBCStudent = /^Grade\s*(?:7|8|9|10|11)\b/i.test(String(gradeStudent?.class || ''));
+  const isCBCStudent = ['junior','senior'].includes(MaraCurriculum.curriculumForClass(gradeStudent?.class));
+  if (!gradeStudent) { showToast('Select an existing learner', 'error'); return; }
   const cbcLevel = isCBCStudent ? (document.getElementById('g_cbcLevel')?.value || '') : null;
   if (isCBCStudent && !cbcLevel) { showToast('Choose the CBC achievement level for this learner', 'error'); return; }
 
+  if ([[test1,30],[test2,30],[test3,30],[exam,70]].some(([n,max]) => n !== null && (!Number.isFinite(n) || n < 0 || n > max))) {
+    showToast('Enter scores within the maximum shown for each test', 'error'); return;
+  }
+  if (!isCBCStudent && [test1,test2,test3,exam].every(n => n === null)) {
+    showToast('Enter at least one score for the Form 4 assessment', 'error'); return;
+  }
   const teacherComment = document.getElementById('g_teacherComment')?.value.trim() || '';
   const data = { studentId, subject, term, examType, academicYear, test1, test2, test3, exam, teacherComment, cbcLevel };
   const teacherProfile = teachersCache.find(t => t.email && t.email.toLowerCase() === String(currentUser?.email || '').toLowerCase());
@@ -2697,6 +2741,93 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
 // ============================================================
 // GRADE MODAL - STUDENT SEARCH FUNCTIONS (NEW)
 // ============================================================
+
+function refreshSubjectAudit(reset = false) {
+  const classSelect = document.getElementById('auditClass');
+  if (!classSelect) return;
+  if (!classSelect.options.length) {
+    classSelect.replaceChildren(...CLASSES.map(c => new Option(c,c)));
+    const year = document.getElementById('auditYear');
+    year.replaceChildren(...ACADEMIC_YEARS.map(y => new Option(y,y)));
+    year.value = String(CURRENT_YEAR);
+    reset = true;
+  }
+  if (reset) {
+    const className = classSelect.value;
+    const learner = document.getElementById('auditStudent');
+    const roster = studentsCache.filter(s => s.class === className && s.active !== false);
+    learner.replaceChildren(new Option('Whole class',''), ...roster.map(s => new Option([s.firstName,s.middleName,s.lastName].filter(Boolean).join(' '),s.id)));
+    const holder = document.getElementById('auditSubjects');
+    const type = MaraCurriculum.curriculumForClass(className);
+    const defaults = type === 'junior' ? MaraCurriculum.juniorCore : type === 'senior' ?
+      ['English','Kiswahili','Community Service Learning'] : ['English','Kiswahili','Mathematics'];
+    holder.replaceChildren();
+    const choices = MaraCurriculum.subjectsForClass(className);
+    for (const record of gradesCache) {
+      if (roster.some(s => s.id === record.studentId) && record.subject &&
+          !choices.some(name => MaraCurriculum.canonicalSubject(name) === MaraCurriculum.canonicalSubject(record.subject))) choices.push(record.subject);
+    }
+    for (const name of choices) {
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox'; box.value = name; box.checked = defaults.includes(name);
+      box.addEventListener('change', renderSubjectAudit);
+      label.append(box, document.createTextNode(' ' + name)); holder.append(label);
+    }
+  }
+  renderSubjectAudit();
+}
+window.refreshSubjectAudit = refreshSubjectAudit;
+function renderSubjectAudit() {
+  const value = id => document.getElementById(id).value;
+  const className = value('auditClass'), studentId = value('auditStudent');
+  const expected = [...document.querySelectorAll('#auditSubjects input:checked')].map(b => b.value);
+  const output = document.getElementById('auditResults');
+  output.replaceChildren();
+  if (!expected.length) { output.textContent = 'Select at least one expected subject.'; return; }
+  const roster = studentsCache.filter(s => s.class === className && s.active !== false && (!studentId || s.id === studentId));
+  if (!roster.length) { output.textContent = 'No learners found in this class.'; return; }
+  const rows = roster.map(s => {
+    const records = gradesCache.filter(g => g.studentId === s.id && g.term === value('auditTerm') &&
+      String(g.academicYear || '') === value('auditYear') && (!value('auditExam') || g.examType === value('auditExam')));
+    return {name:[s.firstName,s.middleName,s.lastName].filter(Boolean).join(' '), missing:MaraCurriculum.missingSubjects(expected, records)};
+  });
+  const missing = rows.filter(r => r.missing.length);
+  const title = document.createElement('p');
+  title.textContent = missing.length + ' of ' + rows.length + ' learners have missing results.';
+  output.append(title);
+  for (const row of missing) {
+    const item = document.createElement('p');
+    item.textContent = row.name + ' · ' + row.missing.join(', ');
+    output.append(item);
+  }
+}
+window.renderSubjectAudit = renderSubjectAudit;
+
+function refreshCurriculumGradeForm(className, preferred) {
+  const subject = document.getElementById('g_subject');
+  const level = document.getElementById('g_cbcLevel');
+  if (!subject || !level) return;
+  const previous = preferred || subject.value;
+  const choices = MaraCurriculum.subjectsForClass(className);
+  if (preferred && !choices.includes(preferred)) choices.unshift(preferred);
+  subject.replaceChildren(...choices.map(name => new Option(name, name)));
+  if (previous && choices.includes(previous)) subject.value = previous;
+  const type = MaraCurriculum.curriculumForClass(className);
+  const isCBC = type !== 'kcse';
+  level.disabled = !isCBC;
+  if (!isCBC) level.value = '';
+  level.options[0].textContent = isCBC ? 'Select CBC level' : 'Form 4 uses 8-4-4 letter grades';
+  document.getElementById('kjseaSuggestion').hidden = !/^Grade\s*9\b/i.test(className || '');
+}
+window.suggestKjseaLevel = function() {
+  const record = Object.fromEntries(['test1','test2','test3','exam'].map(key =>
+    [key, document.getElementById('g_' + key).value]));
+  const level = MaraCurriculum.kjseaLevelForScore(assessmentScore(record));
+  if (!level) { showToast('Enter a valid score first', 'error'); return; }
+  document.getElementById('g_cbcLevel').value = level;
+  showToast('Suggested ' + level + '. Confirm the assessment level before saving.');
+};
 
 // 1. Filter students by name search
 window.filterStudentList = function(searchTerm) {
@@ -2755,11 +2886,13 @@ window.selectStudent = function(studentId, fullName, className) {
     classSelect.value = className;
   }
   
+  refreshCurriculumGradeForm(className);
   showToast('✅ Selected: ' + fullName, 'success');
 };
 
 // 3. Filter students by class
 window.filterStudentsByClass = function(className) {
+  refreshCurriculumGradeForm(className);
   const searchInput = document.getElementById('g_studentSearch');
   const studentIdInput = document.getElementById('g_studentId');
   
@@ -3734,7 +3867,7 @@ if (selectedYear) {
   const subjectScores = {};
   studentGrades.forEach(g => {
     if (hasActualScores(g)) {
-      const total = (g.test1 || 0) + (g.test2 || 0) + (g.test3 || 0) + (g.exam || 0);
+      const total = assessmentScore(g);
       if (!subjectScores[g.subject]) subjectScores[g.subject] = [];
       subjectScores[g.subject].push(total);
     }
@@ -3753,7 +3886,7 @@ if (selectedYear) {
   
   grades.forEach(g => {
     if (hasActualScores(g)) {
-      totalScore += (g.test1 || 0) + (g.test2 || 0) + (g.test3 || 0) + (g.exam || 0);
+      totalScore += assessmentScore(g);
       count++;
     }
   });
@@ -3785,7 +3918,7 @@ const studentsWithGrades = studentAverages.filter(s => s.subjects > 0 && s.avera
           <td><strong>#${index + 1}</strong></td>
           <td>${medal}${item.student.firstName} ${item.student.lastName}</td>
           <td><strong>${item.average}%</strong></td>
-          <td>${getGradeBadgeForDisplay(item.average)}</td>
+          <td>${MaraCurriculum.curriculumForClass(selectedClass) === 'kcse' ? getGradeBadgeForDisplay(item.average) : '—'}</td>
           <td>${item.passed ? '✅' : '❌'}</td>
           <td>${item.subjects}</td>
         </tr>
@@ -3840,33 +3973,15 @@ const studentsWithGrades = studentAverages.filter(s => s.subjects > 0 && s.avera
     });
   }
   
-  // --- Render Grade Distribution Chart ---
+  // Count recorded CBC levels and Form 4 subject grades separately.
   destroyChart('perfGradeChart');
-  const gradeDist = {};
-  KENYAN_GRADES.forEach(g => gradeDist[g.grade] = 0);
-  studentsWithGrades.forEach(item => {
-    const grade = getKenyanGrade(item.average);
-    if (grade) gradeDist[grade.grade] = (gradeDist[grade.grade] || 0) + 1;
-  });
-  
+  const distribution = assessmentDistribution(studentGrades);
   chartInstances['perfGradeChart'] = new Chart(document.getElementById('perfGradeChart'), {
     type: 'bar',
-    data: {
-      labels: KENYAN_GRADES.map(g => g.grade),
-      datasets: [{
-        data: KENYAN_GRADES.map(g => gradeDist[g.grade] || 0),
-        backgroundColor: KENYAN_GRADES.map(g => getGradeColor(g.grade)),
-        borderRadius: 4
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      scales: { y: { beginAtZero: true } },
-      plugins: { legend: { display: false } }
-    }
+    data: {labels: distribution.labels, datasets: [{data: distribution.data, backgroundColor: distribution.colors}]},
+    options: {responsive:true, maintainAspectRatio:false, scales:{y:{beginAtZero:true}}, plugins:{legend:{display:false}}}
   });
-  
+
   // --- Render Pass/Fail Ratio Chart ---
   destroyChart('perfPassFailChart');
   const passed = studentsWithGrades.filter(s => s.passed).length;
@@ -3876,7 +3991,7 @@ const studentsWithGrades = studentAverages.filter(s => s.subjects > 0 && s.avera
     chartInstances['perfPassFailChart'] = new Chart(document.getElementById('perfPassFailChart'), {
       type: 'doughnut',
       data: {
-        labels: [`✅ Passed (${passed})`, `❌ Failed (${failed})`],
+        labels: [`Score ≥ 50% (${passed})`, `Score < 50% (${failed})`],
         datasets: [{
           data: [passed, failed],
           backgroundColor: ['#27ae60', '#e74c3c']
@@ -4254,15 +4369,7 @@ function renderSuspensions() {
       return [...selected.values()];
     }
     function analyticsScore(g) {
-      let earned = 0, maximum = 0;
-      for (const [field, max] of [['test1',30],['test2',30],['test3',30],['exam',70]]) {
-        const raw = g[field];
-        if (raw === null || raw === undefined || raw === '') continue;
-        const n = Number(raw);
-        if (!Number.isFinite(n) || n < 0 || n > max) continue;
-        earned += n; maximum += max;
-      }
-      return maximum ? earned * 100 / maximum : null;
+      return assessmentScore(g);
     }
     function analyticsMean(values) {
       const valid = values.filter(v => v !== null && Number.isFinite(v));
@@ -4326,7 +4433,7 @@ function renderSuspensions() {
       const subjects = [...new Set(records.map(g => g.subject))].sort((a,b) => String(a).localeCompare(String(b)));
       const subjectRows = subjects.map(subject => {
         const rows = records.filter(g => g.subject === subject), levels = new Map();
-        rows.filter(g => /^Grade\s*(7|8|9|10|11)\b/i.test(studentsCache.find(s => String(s.id) === String(g.studentId))?.class || '') && g.cbcLevel)
+        rows.filter(g => ['junior','senior'].includes(MaraCurriculum.curriculumForClass(studentsCache.find(s => String(s.id) === String(g.studentId))?.class)) && g.cbcLevel)
           .forEach(g => levels.set(g.cbcLevel,(levels.get(g.cbcLevel) || 0)+1));
         return {subject, learners:new Set(rows.map(g => g.studentId)).size, average:analyticsMean(rows.map(analyticsScore)), levels};
       });
@@ -4619,7 +4726,7 @@ window.rejectRegistration = async function(registrationId) {
       
       // Only calculate if student has actual scores
       if (hasActualScores(row)) {
-        const total = (row.test1 || 0) + (row.test2 || 0) + (row.test3 || 0) + (row.exam || 0);
+        const total = assessmentScore(row);
         
         if (!studentTotals[studentId]) {
           studentTotals[studentId] = 0;
@@ -4663,8 +4770,8 @@ window.rejectRegistration = async function(registrationId) {
     filteredRows = data.rows
       .map(row => {
         const hasScores = hasActualScores(row);
-        const total = hasScores ? (row.test1 || 0) + (row.test2 || 0) + (row.test3 || 0) + (row.exam || 0) : null;
-        const mean = row.studentId && studentTotals[row.studentId] && studentCounts[row.studentId] > 0 ? 
+        const total = hasScores ? assessmentScore(row) : null;
+        const mean = row.studentId && studentCounts[row.studentId] > 0 ?
           Math.round(studentTotals[row.studentId] / studentCounts[row.studentId]) : 0;
         const student = studentsCache.find(s => s.id === row.studentId);
         return {
@@ -4752,12 +4859,12 @@ window.rejectRegistration = async function(registrationId) {
       }
       // Handle Total column - show total score
       else if (col === 'Total' || col === 'total') {
-        val = row.hasScores ? (row.totalScore || (row.test1 || 0) + (row.test2 || 0) + (row.test3 || 0) + (row.exam || 0)) : '-';
+        val = row.hasScores ? (row.totalScore ?? assessmentScore(row)) : '-';
       }
       // Handle Grade column - show grade based on mean
       else if (col === 'Grade' || col === 'grade') {
         if (row.hasScores) {
-          const total = row.totalScore || (row.test1 || 0) + (row.test2 || 0) + (row.test3 || 0) + (row.exam || 0);
+          const total = row.totalScore ?? assessmentScore(row);
           const grade = getKenyanGrade(total);
           val = grade ? grade.grade : 'N/A';
         } else {
@@ -5909,7 +6016,7 @@ function printAnalytics() {
         '<input type="number" min="0" step="0.01" id="feeChargeAmount" value="' + feeChargeForYear(account, selectedYear, defaultTerm) + '"></div>' +
         '<button class="btn btn-secondary" style="align-self:end;margin-bottom:16px;" onclick="useFeeSchedule(\'' + escapeFeeText(account.id) + '\')">Use scheduled fee</button>' +
         '<button class="btn btn-primary" style="align-self:end;margin-bottom:16px;" onclick="saveFeeCharges(\'' + escapeFeeText(account.id) + '\')">Save term charges</button></div>' +
-        (feeScheduleFor(account, defaultTerm) ? '<p>Schedule: ' + formatKES(feeScheduleFor(account, defaultTerm).full) + ' total; ' + formatKES(feeScheduleFor(account, defaultTerm).opening) + ' due on opening day' + (defaultTerm === 'Term 3' ? '' : '; ' + formatKES(feeScheduleFor(account, defaultTerm).remainder) + ' due on return from midterm') + '.</p>' : '<p>Standard fees cover Grades 7–11 and Form 4. Form 3 requires a manually entered charge.</p>') +
+        (feeScheduleFor(account, defaultTerm) ? '<p>Schedule: ' + formatKES(feeScheduleFor(account, defaultTerm).full) + ' total; ' + formatKES(feeScheduleFor(account, defaultTerm).opening) + ' due on opening day' + (defaultTerm === 'Term 3' ? '' : '; ' + formatKES(feeScheduleFor(account, defaultTerm).remainder) + ' due on return from midterm') + '.</p>' : '<p>Standard fees cover Grades 7–11 and Form 4. Grade 12 requires a manually entered charge.</p>') +
         '<p style="color:#777;font-size:0.85em;">Existing charges without a term remain in Unassigned / older entries.</p></div>' : '') +
         (currentUser?.role === 'finance' && !feeIsExempt(account, selectedYear) ? '<div class="profile-section"><h4>Record a payment (KES) · ' + selectedYear + '</h4>' +
         '<div class="form-row"><div class="form-group"><label>Term</label><select id="feePaymentTerm" data-account="' + escapeFeeText(account.id) + '" onchange="previewFeeAllocation(this.dataset.account)">' + FEE_TERMS.map(term => '<option value="' + term + '" ' + (term === defaultTerm ? 'selected' : '') + '>' + term + '</option>').join('') + '</select></div>' +
@@ -7334,7 +7441,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
       let totalScore = 0, gradeCount = 0;
       gradesCache.forEach(g => {
         if (hasActualScores(g)) {
-          totalScore += (g.test1 || 0) + (g.test2 || 0) + (g.test3 || 0) + (g.exam || 0);
+          totalScore += assessmentScore(g);
           gradeCount++;
         }
       });
@@ -7430,25 +7537,13 @@ const filteredGrades = filterGradesByYear(gradesCache);
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true }, x: { ticks: { maxRotation: 45 } } } }
       });
 
-      // Grade chart
-      const gradeDist = {};
-      KENYAN_GRADES.forEach(g => gradeDist[g.grade] = 0);
-      gradesCache.forEach(g => {
-        if (hasActualScores(g)) {
-          const total = (g.test1 || 0) + (g.test2 || 0) + (g.test3 || 0) + (g.exam || 0);
-          const grade = getKenyanGrade(total);
-          if (grade) gradeDist[grade.grade] = (gradeDist[grade.grade] || 0) + 1;
-        }
-      });
-      const gradeLabels = KENYAN_GRADES.map(g => g.grade);
-      const gradeData = KENYAN_GRADES.map(g => gradeDist[g.grade] || 0);
-      const gradeColors = KENYAN_GRADES.map(g => getGradeColor(g.grade));
-
+      // CBC levels and Form 4 grades use separate labels.
+      const distribution = assessmentDistribution(gradesCache);
       destroyChart('dashGradeChart');
       chartInstances['dashGradeChart'] = new Chart(document.getElementById('dashGradeChart'), {
         type: 'bar',
-        data: { labels: gradeLabels, datasets: [{ data: gradeData, backgroundColor: gradeColors }] },
-        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } }, plugins: { legend: { display: false } } }
+        data: {labels:distribution.labels, datasets:[{data:distribution.data, backgroundColor:distribution.colors}]},
+        options: {responsive:true, maintainAspectRatio:false, scales:{y:{beginAtZero:true}}, plugins:{legend:{display:false}}}
       });
 
       // Attendance trend
@@ -7591,8 +7686,8 @@ const filteredGrades = filterGradesByYear(gradesCache);
     { id: 's3', admNo: '2024-003', firstName: 'Michael', lastName: 'Johnson', class: 'Grade 8 East', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Downstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'No', parent: 'Mr. Peter Johnson', parentPhone: '+254 700 333333' },
     { id: 's4', admNo: '2024-004', firstName: 'Sarah', lastName: 'Williams', class: 'Grade 8 West', gender: 'Female', status: 'Boarder', dorm: 'Girls Dorm (Upstairs)', sponsorshipType: 'NGO', sponsorName: 'World Vision Kenya', sponsorContact: '+254 700 123456', isPrefect: 'Yes', prefectRole: 'Class Prefect', prefectDepartment: 'Class Prefect', parent: 'Mrs. Susan Williams', parentPhone: '+254 700 444444' },
     { id: 's5', admNo: '2024-005', firstName: 'David', lastName: 'Brown', class: 'Grade 9 East', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Upstairs)', sponsorshipType: 'Government', sponsorName: 'MOE - Bursary Program', sponsorContact: 'bursary@education.go.ke', isPrefect: 'No', parent: 'Mr. James Brown', parentPhone: '+254 700 555555' },
-    { id: 's6', admNo: '2024-006', firstName: 'Emily', lastName: 'Jones', class: 'Form 3 East', gender: 'Female', status: 'Day Scholar', sponsorshipType: 'Self Sponsored', isPrefect: 'Yes', prefectRole: 'Head Prefect', prefectDepartment: 'Health & Sanitation', parent: 'Mrs. Ann Jones', parentPhone: '+254 700 666666' },
-    { id: 's7', admNo: '2024-007', firstName: 'Peter', lastName: 'Maina', class: 'Form 3 West', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Downstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'No', parent: 'Mr. John Maina', parentPhone: '+254 700 777777' },
+    { id: 's6', admNo: '2024-006', firstName: 'Emily', lastName: 'Jones', class: 'Grade 12 East', gender: 'Female', status: 'Day Scholar', sponsorshipType: 'Self Sponsored', isPrefect: 'Yes', prefectRole: 'Head Prefect', prefectDepartment: 'Health & Sanitation', parent: 'Mrs. Ann Jones', parentPhone: '+254 700 666666' },
+    { id: 's7', admNo: '2024-007', firstName: 'Peter', lastName: 'Maina', class: 'Grade 12 West', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Downstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'No', parent: 'Mr. John Maina', parentPhone: '+254 700 777777' },
     { id: 's8', admNo: '2024-008', firstName: 'Mary', lastName: 'Wanjiru', class: 'Form 4 East', gender: 'Female', status: 'Boarder', dorm: 'Girls Dorm (Downstairs)', sponsorshipType: 'NGO', sponsorName: 'Compassion International', sponsorContact: '+254 733 456789', isPrefect: 'Yes', prefectRole: 'Deputy Head Prefect', prefectDepartment: 'Chapel/Spiritual', parent: 'Mrs. Grace Wanjiru', parentPhone: '+254 700 888888' }
   ];
   sampleStudents.forEach(s => studentsCache.push(s));
@@ -7751,7 +7846,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
     let gradeDisplay = 'N/A';
     
     if (hasScores) {
-      total = (g.test1 || 0) + (g.test2 || 0) + (g.test3 || 0) + (g.exam || 0);
+      total = assessmentScore(g);
       const grade = getKenyanGrade(total);
       gradeDisplay = grade ? grade.grade : 'N/A';
     }
@@ -7768,8 +7863,8 @@ const filteredGrades = filterGradesByYear(gradesCache);
       <td>${g.test2 ?? '-'}</td>
       <td>${g.test3 ?? '-'}</td>
       <td>${g.exam ?? '-'}</td>
-      <td><strong>${hasScores ? total : '-'}</strong></td>
-      <td>${hasScores ? getGradeBadgeForDisplay(total) : '<span class="badge badge-na">N/A</span>'}</td>
+      <td><strong>${hasScores ? total.toFixed(1) + '%' : '-'}</strong></td>
+      <td>${assessmentGradeBadge(g)}</td>
       <td>
         <button class="btn btn-primary btn-sm" onclick="showAddGradeModal('${g.id}')">Edit</button>
         <button class="btn btn-danger btn-sm" onclick="deleteGrade('${g.id}')">Del</button>
@@ -7817,8 +7912,8 @@ window.forceTestLogin = function() {
         { id: 's3', admNo: '2024-003', firstName: 'Michael', lastName: 'Johnson', class: 'Grade 8 East', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Downstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'No', parent: 'Mr. Peter Johnson', parentPhone: '+254 700 333333' },
         { id: 's4', admNo: '2024-004', firstName: 'Sarah', lastName: 'Williams', class: 'Grade 8 West', gender: 'Female', status: 'Boarder', dorm: 'Girls Dorm (Upstairs)', sponsorshipType: 'NGO', sponsorName: 'World Vision Kenya', sponsorContact: '+254 700 123456', isPrefect: 'Yes', prefectRole: 'Class Prefect', prefectDepartment: 'Class Prefect', parent: 'Mrs. Susan Williams', parentPhone: '+254 700 444444' },
         { id: 's5', admNo: '2024-005', firstName: 'David', lastName: 'Brown', class: 'Grade 9 East', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Upstairs)', sponsorshipType: 'Government', sponsorName: 'MOE - Bursary Program', sponsorContact: 'bursary@education.go.ke', isPrefect: 'No', parent: 'Mr. James Brown', parentPhone: '+254 700 555555' },
-        { id: 's6', admNo: '2024-006', firstName: 'Emily', lastName: 'Jones', class: 'Form 3 East', gender: 'Female', status: 'Day Scholar', sponsorshipType: 'Self Sponsored', isPrefect: 'Yes', prefectRole: 'Head Prefect', prefectDepartment: 'Health & Sanitation', parent: 'Mrs. Ann Jones', parentPhone: '+254 700 666666' },
-        { id: 's7', admNo: '2024-007', firstName: 'Peter', lastName: 'Maina', class: 'Form 3 West', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Downstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'No', parent: 'Mr. John Maina', parentPhone: '+254 700 777777' },
+        { id: 's6', admNo: '2024-006', firstName: 'Emily', lastName: 'Jones', class: 'Grade 12 East', gender: 'Female', status: 'Day Scholar', sponsorshipType: 'Self Sponsored', isPrefect: 'Yes', prefectRole: 'Head Prefect', prefectDepartment: 'Health & Sanitation', parent: 'Mrs. Ann Jones', parentPhone: '+254 700 666666' },
+        { id: 's7', admNo: '2024-007', firstName: 'Peter', lastName: 'Maina', class: 'Grade 12 West', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Downstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'No', parent: 'Mr. John Maina', parentPhone: '+254 700 777777' },
         { id: 's8', admNo: '2024-008', firstName: 'Mary', lastName: 'Wanjiru', class: 'Form 4 East', gender: 'Female', status: 'Boarder', dorm: 'Girls Dorm (Downstairs)', sponsorshipType: 'NGO', sponsorName: 'Compassion International', sponsorContact: '+254 733 456789', isPrefect: 'Yes', prefectRole: 'Deputy Head Prefect', prefectDepartment: 'Chapel/Spiritual', parent: 'Mrs. Grace Wanjiru', parentPhone: '+254 700 888888' }
       ];
       sampleStudents.forEach(s => studentsCache.push(s));
