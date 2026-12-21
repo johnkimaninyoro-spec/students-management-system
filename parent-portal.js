@@ -2,6 +2,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebas
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import { getFirestore, doc, collection, query, where, getDoc, getDocs, writeBatch, serverTimestamp, orderBy } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 import { parentFeeSummary } from './parent-fees.js';
+import './curriculum.js';
 
 const app = initializeApp({
   apiKey: 'AIzaSyDH5MhXMp5WCXLdBtsNaVz1bPs13DrOkFw',
@@ -93,7 +94,7 @@ onAuthStateChanged(auth, async user => {
       const student = await getDoc(doc(db, 'students', id));
       return student.exists() ? { id, ...student.data() } : null;
     }));
-    children.filter(Boolean).forEach(student => $('child').add(new Option(nameOf(student) + (student.class ? ' · ' + student.class : ''), student.id)));
+    children.filter(Boolean).forEach(student => $('child').add(new Option(nameOf(student) + (student.class ? ' · ' + globalThis.MaraCurriculum.canonicalClass(student.class) : ''), student.id)));
     const now = new Date().getFullYear();
     $('year').replaceChildren();
     for (let y = now; y >= now - 5; y--) $('year').add(new Option(String(y), String(y)));

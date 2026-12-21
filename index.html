@@ -1456,11 +1456,7 @@
     let currentWarningFileId = null;
 
     // CONSTANTS
-    const CLASSES = [
-      'Grade 7 East', 'Grade 7 West', 'Grade 8 East', 'Grade 8 West',
-      'Grade 9 East', 'Grade 9 West', 'Grade 10 East', 'Grade 10 West',
-      'Grade 11 East', 'Grade 11 West', 'Grade 12 East', 'Grade 12 West', 'Form 4 East', 'Form 4 West'
-    ];
+    const CLASSES = ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12', 'Form 4'];
 
     const SUBJECTS = MaraCurriculum.subjectsForClass('');
 
@@ -1622,7 +1618,7 @@ const CURRENT_YEAR = window.CURRENT_YEAR;
       if (['Form 3 East','Form 3 West'].includes(selected)) {
         html += '<option value="' + selected + '" selected>' + selected + ' (previous class)</option>';
       }
-      const groups = { 'Junior Secondary': CLASSES.slice(0, 6), 'Senior Secondary': CLASSES.slice(6) };
+      const groups = { 'Junior Secondary': CLASSES.slice(0, 3), 'Senior Secondary': CLASSES.slice(3) };
       for (const [group, classes] of Object.entries(groups)) {
         html += `<optgroup label="${group}">`;
         for (const cls of classes) {
@@ -2965,7 +2961,7 @@ document.addEventListener('click', function(e) {
     window.showClassAttendanceRegister = function() {
       if (!canAdd('attendance')) { showToast('You do not have permission to mark attendance', 'error'); return; }
       const today = localAttendanceDate();
-      const classNames = [...new Set(studentsCache.map(student => student.class).filter(Boolean))]
+      const classNames = CLASSES.filter(name => studentsCache.some(student => student.class === name))
         .sort((a, b) => {
           const ai = CLASSES.indexOf(a), bi = CLASSES.indexOf(b);
           return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi) || a.localeCompare(b);
@@ -3694,7 +3690,7 @@ window.filterClinicStudentDropdown = function(searchTerm) {
       const classSelect = document.getElementById('attendanceClassFilter');
       if (classSelect.options.length <= 1) {
         classSelect.innerHTML = '<option value="">All Classes</option>';
-        const groups = { 'Junior Secondary': CLASSES.slice(0, 6), 'Senior Secondary': CLASSES.slice(6) };
+        const groups = { 'Junior Secondary': CLASSES.slice(0, 3), 'Senior Secondary': CLASSES.slice(3) };
         for (const [group, classes] of Object.entries(groups)) {
           const optgroup = document.createElement('optgroup');
           optgroup.label = group;
@@ -3745,7 +3741,7 @@ window.filterClinicStudentDropdown = function(searchTerm) {
       const cards = document.getElementById('directorAttendanceCards');
       const detail = document.getElementById('directorAttendanceDetail');
       if (!cards || !detail) return;
-      const classNames = [...new Set(studentsCache.map(student => student.class).filter(Boolean))]
+      const classNames = CLASSES.filter(name => studentsCache.some(student => student.class === name))
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
       const recordsByStudent = new Map();
       attendanceCache.filter(record => record.date === date).forEach(record => recordsByStudent.set(record.studentId, record));
@@ -3806,7 +3802,7 @@ function populateClassPerformanceDropdown() {
     select.innerHTML = '<option value="">Select a class...</option>';
     
     // Add all classes with groups
-    const groups = { 'Junior Secondary': CLASSES.slice(0, 6), 'Senior Secondary': CLASSES.slice(6) };
+    const groups = { 'Junior Secondary': CLASSES.slice(0, 3), 'Senior Secondary': CLASSES.slice(3) };
     for (const [group, classes] of Object.entries(groups)) {
       const optgroup = document.createElement('optgroup');
       optgroup.label = group;
@@ -6315,7 +6311,7 @@ function printAnalytics() {
         showToast('Loading student records…');
         const studentSnapshot = await getDocs(collection(db, 'students'));
         if (studentSnapshot.metadata.fromCache) throw new Error('Connect to the server before syncing student accounts.');
-        studentsCache = studentSnapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+        studentsCache = studentSnapshot.docs.map(item => MaraCurriculum.normalizeSchoolRecord({ id: item.id, ...item.data() }));
         const existing = await getDocs(collection(db, 'feeAccounts'));
         const existingById = new Map(existing.docs.map(item => [item.id, item.data()]));
         const studentIds = new Set(studentsCache.map(student => student.id));
@@ -6358,7 +6354,7 @@ function printAnalytics() {
           schedulesApplied++;
         }
         const refreshed = await getDocs(collection(db, 'feeAccounts'));
-        feeAccountsCache = refreshed.docs.map(item => ({ id: item.id, ...item.data() }));
+        feeAccountsCache = refreshed.docs.map(item => MaraCurriculum.normalizeSchoolRecord({ id: item.id, ...item.data() }));
         showToast('Finance sync complete: ' + schedulesApplied + ' eligible student accounts ready' + (created ? ', ' + created + ' newly created' : '') + (excluded ? ', ' + excluded + ' Form 3 records excluded' : '') + (archived ? ', ' + archived + ' former student accounts archived' : '') + '.');
         if (activeTab === 'fees') renderFees();
       } catch (error) { showToast('Could not sync fee accounts: ' + error.message, 'error'); }
@@ -6430,7 +6426,7 @@ function printAnalytics() {
         return false;
       }
 
-      currentUser = { uid: firebaseUser.uid, email: firebaseUser.email, ...userData };
+      currentUser = MaraCurriculum.normalizeSchoolRecord({ uid: firebaseUser.uid, email: firebaseUser.email, ...userData });
       if (recordLogin) {
         await updateDoc(doc(db, 'users', firebaseUser.uid), {
           lastLogin: serverTimestamp(),
@@ -6765,20 +6761,20 @@ function printAnalytics() {
       if (currentUser?.role === 'admin') { reconcileFormerStudentAccounts(); prepareMpesaRegister(); }
       if (['admin','director'].includes(currentUser?.role || '')) {
         unsubscribers.push(onSnapshot(collection(db, 'feePayments'), (snap) => {
-          feePaymentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          feePaymentsCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
           if (activeTab === 'fees') renderFees();
         }, (error) => showToast('Could not load fee receipts: ' + error.message, 'error')));
       }
       if (currentUser?.role === 'finance') {
         const financeAccountsQuery = query(collection(db, 'feeAccounts'), where('class', 'not-in', ['Form 3 East', 'Form 3 West']));
         unsubscribers.push(onSnapshot(financeAccountsQuery, (snap) => {
-          feeAccountsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          feeAccountsCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
           if (activeTab === 'parentNotifications') refreshParentNotificationStudents();
           refreshCurrentView();
         }, (error) => showToast('Could not load fee records: ' + error.message, 'error')));
         const financePaymentsQuery = query(collection(db, 'feePayments'), where('studentClass', 'not-in', ['Form 3 East', 'Form 3 West']));
         unsubscribers.push(onSnapshot(financePaymentsQuery, (snap) => {
-          feePaymentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          feePaymentsCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
           if (activeTab === 'fees') renderFees();
           if (activeTab === 'dashboard') renderFinanceDashboardAccounts();
         }, (error) => showToast('Could not load fee receipts: ' + error.message, 'error')));
@@ -6787,11 +6783,11 @@ function printAnalytics() {
 
       if (CLINIC_PORTAL_ROLES.includes(currentUser?.role || '')) {
         unsubscribers.push(onSnapshot(collection(db, 'students'), (snap) => {
-          studentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          studentsCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
           refreshCurrentView();
         }));
         unsubscribers.push(onSnapshot(collection(db, 'clinic'), (snap) => {
-          clinicCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          clinicCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
           refreshCurrentView();
         }));
         return;
@@ -6799,13 +6795,13 @@ function printAnalytics() {
 
       if (canManageFees()) {
         unsubscribers.push(onSnapshot(collection(db, 'feeAccounts'), (snap) => {
-          feeAccountsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          feeAccountsCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
           if (activeTab === 'fees' || activeTab === 'dashboard') refreshCurrentView();
         }, (error) => showToast('Could not load fee records: ' + error.message, 'error')));
       }
 
       unsubscribers.push(onSnapshot(collection(db, 'students'), { includeMetadataChanges: true }, (snap) => {
-        studentsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        studentsCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
         if (activeTab === 'parentNotifications' && currentUser?.role === 'admin') refreshParentNotificationStudents();
         if (currentUser?.role === 'admin' && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites) {
           syncSponsorshipFeeAccounts(studentsCache);
@@ -6814,60 +6810,60 @@ function printAnalytics() {
       }));
 
       unsubscribers.push(onSnapshot(collection(db, 'grades'), (snap) => {
-        gradesCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        gradesCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
         refreshCurrentView();
       }));
 
       unsubscribers.push(onSnapshot(collection(db, 'attendance'), (snap) => {
-        attendanceCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        attendanceCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
         refreshCurrentView();
       }));
 
       if (canViewDiscipline()) {
         unsubscribers.push(onSnapshot(collection(db, 'warnings'), (snap) => {
-          warningsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          warningsCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
           refreshCurrentView();
         }));
 
         unsubscribers.push(onSnapshot(collection(db, 'suspensions'), (snap) => {
-          suspensionsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          suspensionsCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
           refreshCurrentView();
         }));
 
         unsubscribers.push(onSnapshot(collection(db, 'expulsions'), (snap) => {
-          expulsionsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          expulsionsCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
           refreshCurrentView();
         }));
       }
 
       unsubscribers.push(onSnapshot(collection(db, 'clinic'), (snap) => {
-        clinicCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        clinicCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
         refreshCurrentView();
       }));
 
       unsubscribers.push(onSnapshot(collection(db, 'teachers'), (snap) => {
-        teachersCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        teachersCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
         refreshCurrentView();
       }));
 
       unsubscribers.push(onSnapshot(collection(db, 'teacherAttendance'), (snap) => {
-        teacherAttCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        teacherAttCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
         refreshCurrentView();
       }));
 
       unsubscribers.push(onSnapshot(collection(db, 'prefects'), (snap) => {
-        prefectsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        prefectsCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
         refreshCurrentView();
       }));
 
       unsubscribers.push(onSnapshot(collection(db, 'maintenance'), (snap) => {
-        maintenanceCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        maintenanceCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
         refreshCurrentView();
       }));
 
       if (currentUser?.role === 'admin' || currentUser?.role === 'director') {
         unsubscribers.push(onSnapshot(collection(db, 'users'), (snap) => {
-          usersCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          usersCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
           if (activeTab === 'users') renderUsers();
           populateAuditFilter();
         }));
@@ -6875,14 +6871,14 @@ function printAnalytics() {
 
       if (currentUser?.role === 'admin' || currentUser?.role === 'director') {
         unsubscribers.push(onSnapshot(collection(db, 'pendingRegistrations'), (snap) => {
-          pendingRegistrationsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          pendingRegistrationsCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
           if (activeTab === 'registrations') renderRegistrations();
         }));
       }
 
       if (currentUser?.role === 'admin') {
         unsubscribers.push(onSnapshot(query(collection(db, 'auditLog'), orderBy('time', 'desc')), (snap) => {
-          auditCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          auditCache = snap.docs.map(d => MaraCurriculum.normalizeSchoolRecord({ id: d.id, ...d.data() }));
           if (activeTab === 'audit') renderAudit();
         }));
       }
@@ -7533,7 +7529,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
       destroyChart('dashClassChart');
       chartInstances['dashClassChart'] = new Chart(document.getElementById('dashClassChart'), {
         type: 'bar',
-        data: { labels: CLASSES, datasets: [{ data: CLASSES.map(c => classData[c]), backgroundColor: CLASSES.map(c => c.includes('East') ? '#3498db' : '#e67e22') }] },
+        data: { labels: CLASSES, datasets: [{ data: CLASSES.map(c => classData[c]), backgroundColor: CLASSES.map((c, i) => ['#3498db','#168399','#25a47c','#3976d2','#7759bc','#d97706','#be477b'][i % 7]) }] },
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true }, x: { ticks: { maxRotation: 45 } } } }
       });
 
@@ -7627,7 +7623,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
       const classSelect = document.getElementById('studentClassFilter');
       if (classSelect.options.length <= 1) {
         classSelect.innerHTML = '<option value="">All Classes</option>';
-        const groups = { 'Junior Secondary': CLASSES.slice(0, 6), 'Senior Secondary': CLASSES.slice(6) };
+        const groups = { 'Junior Secondary': CLASSES.slice(0, 3), 'Senior Secondary': CLASSES.slice(3) };
         for (const [group, classes] of Object.entries(groups)) {
           const optgroup = document.createElement('optgroup');
           optgroup.label = group;
@@ -7681,14 +7677,14 @@ const filteredGrades = filterGradesByYear(gradesCache);
     // ============================================================
     window.loadSampleData = function() {
   const sampleStudents = [
-    { id: 's1', admNo: '2024-001', firstName: 'John', lastName: 'Doe', class: 'Grade 7 East', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Upstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'Yes', prefectRole: 'Head Prefect', prefectDepartment: 'Academics', parent: 'Mr. John Doe Sr.', parentPhone: '+254 700 111111' },
-    { id: 's2', admNo: '2024-002', firstName: 'Jane', lastName: 'Smith', class: 'Grade 7 West', gender: 'Female', status: 'Day Scholar', sponsorshipType: 'Organization', sponsorName: 'Smith Foundation', sponsorContact: 'info@smithfoundation.org', isPrefect: 'Yes', prefectRole: 'Deputy Head Prefect', prefectDepartment: 'Discipline', parent: 'Mrs. Mary Smith', parentPhone: '+254 700 222222' },
-    { id: 's3', admNo: '2024-003', firstName: 'Michael', lastName: 'Johnson', class: 'Grade 8 East', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Downstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'No', parent: 'Mr. Peter Johnson', parentPhone: '+254 700 333333' },
-    { id: 's4', admNo: '2024-004', firstName: 'Sarah', lastName: 'Williams', class: 'Grade 8 West', gender: 'Female', status: 'Boarder', dorm: 'Girls Dorm (Upstairs)', sponsorshipType: 'NGO', sponsorName: 'World Vision Kenya', sponsorContact: '+254 700 123456', isPrefect: 'Yes', prefectRole: 'Class Prefect', prefectDepartment: 'Class Prefect', parent: 'Mrs. Susan Williams', parentPhone: '+254 700 444444' },
-    { id: 's5', admNo: '2024-005', firstName: 'David', lastName: 'Brown', class: 'Grade 9 East', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Upstairs)', sponsorshipType: 'Government', sponsorName: 'MOE - Bursary Program', sponsorContact: 'bursary@education.go.ke', isPrefect: 'No', parent: 'Mr. James Brown', parentPhone: '+254 700 555555' },
-    { id: 's6', admNo: '2024-006', firstName: 'Emily', lastName: 'Jones', class: 'Grade 12 East', gender: 'Female', status: 'Day Scholar', sponsorshipType: 'Self Sponsored', isPrefect: 'Yes', prefectRole: 'Head Prefect', prefectDepartment: 'Health & Sanitation', parent: 'Mrs. Ann Jones', parentPhone: '+254 700 666666' },
-    { id: 's7', admNo: '2024-007', firstName: 'Peter', lastName: 'Maina', class: 'Grade 12 West', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Downstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'No', parent: 'Mr. John Maina', parentPhone: '+254 700 777777' },
-    { id: 's8', admNo: '2024-008', firstName: 'Mary', lastName: 'Wanjiru', class: 'Form 4 East', gender: 'Female', status: 'Boarder', dorm: 'Girls Dorm (Downstairs)', sponsorshipType: 'NGO', sponsorName: 'Compassion International', sponsorContact: '+254 733 456789', isPrefect: 'Yes', prefectRole: 'Deputy Head Prefect', prefectDepartment: 'Chapel/Spiritual', parent: 'Mrs. Grace Wanjiru', parentPhone: '+254 700 888888' }
+    { id: 's1', admNo: '2024-001', firstName: 'John', lastName: 'Doe', class: 'Grade 7', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Upstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'Yes', prefectRole: 'Head Prefect', prefectDepartment: 'Academics', parent: 'Mr. John Doe Sr.', parentPhone: '+254 700 111111' },
+    { id: 's2', admNo: '2024-002', firstName: 'Jane', lastName: 'Smith', class: 'Grade 7', gender: 'Female', status: 'Day Scholar', sponsorshipType: 'Organization', sponsorName: 'Smith Foundation', sponsorContact: 'info@smithfoundation.org', isPrefect: 'Yes', prefectRole: 'Deputy Head Prefect', prefectDepartment: 'Discipline', parent: 'Mrs. Mary Smith', parentPhone: '+254 700 222222' },
+    { id: 's3', admNo: '2024-003', firstName: 'Michael', lastName: 'Johnson', class: 'Grade 8', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Downstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'No', parent: 'Mr. Peter Johnson', parentPhone: '+254 700 333333' },
+    { id: 's4', admNo: '2024-004', firstName: 'Sarah', lastName: 'Williams', class: 'Grade 8', gender: 'Female', status: 'Boarder', dorm: 'Girls Dorm (Upstairs)', sponsorshipType: 'NGO', sponsorName: 'World Vision Kenya', sponsorContact: '+254 700 123456', isPrefect: 'Yes', prefectRole: 'Class Prefect', prefectDepartment: 'Class Prefect', parent: 'Mrs. Susan Williams', parentPhone: '+254 700 444444' },
+    { id: 's5', admNo: '2024-005', firstName: 'David', lastName: 'Brown', class: 'Grade 9', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Upstairs)', sponsorshipType: 'Government', sponsorName: 'MOE - Bursary Program', sponsorContact: 'bursary@education.go.ke', isPrefect: 'No', parent: 'Mr. James Brown', parentPhone: '+254 700 555555' },
+    { id: 's6', admNo: '2024-006', firstName: 'Emily', lastName: 'Jones', class: 'Grade 12', gender: 'Female', status: 'Day Scholar', sponsorshipType: 'Self Sponsored', isPrefect: 'Yes', prefectRole: 'Head Prefect', prefectDepartment: 'Health & Sanitation', parent: 'Mrs. Ann Jones', parentPhone: '+254 700 666666' },
+    { id: 's7', admNo: '2024-007', firstName: 'Peter', lastName: 'Maina', class: 'Grade 12', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Downstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'No', parent: 'Mr. John Maina', parentPhone: '+254 700 777777' },
+    { id: 's8', admNo: '2024-008', firstName: 'Mary', lastName: 'Wanjiru', class: 'Form 4', gender: 'Female', status: 'Boarder', dorm: 'Girls Dorm (Downstairs)', sponsorshipType: 'NGO', sponsorName: 'Compassion International', sponsorContact: '+254 733 456789', isPrefect: 'Yes', prefectRole: 'Deputy Head Prefect', prefectDepartment: 'Chapel/Spiritual', parent: 'Mrs. Grace Wanjiru', parentPhone: '+254 700 888888' }
   ];
   sampleStudents.forEach(s => studentsCache.push(s));
 
@@ -7718,8 +7714,8 @@ const filteredGrades = filterGradesByYear(gradesCache);
   sampleTeachers.forEach(t => teachersCache.push(t));
 
   const sampleMaintenance = [
-    { id: 'm1', class: 'Grade 7 East', issueType: 'Electrical', description: 'Wall sockets not working', reportedBy: 'Mr. Peter', assignedTo: 't3', status: 'Pending', date: today },
-    { id: 'm2', class: 'Grade 8 West', issueType: 'Plumbing', description: 'Water tap leaking', reportedBy: 'Mrs. Jane', assignedTo: 't3', status: 'In Progress', date: new Date(Date.now() - 3 * 86400000).toISOString().split('T')[0] }
+    { id: 'm1', class: 'Grade 7', issueType: 'Electrical', description: 'Wall sockets not working', reportedBy: 'Mr. Peter', assignedTo: 't3', status: 'Pending', date: today },
+    { id: 'm2', class: 'Grade 8', issueType: 'Plumbing', description: 'Water tap leaking', reportedBy: 'Mrs. Jane', assignedTo: 't3', status: 'In Progress', date: new Date(Date.now() - 3 * 86400000).toISOString().split('T')[0] }
   ];
   sampleMaintenance.forEach(m => maintenanceCache.push(m));
 
@@ -7778,7 +7774,7 @@ const filteredGrades = filterGradesByYear(gradesCache);
   const classSelect = document.getElementById('gradeClassFilter');
   if (classSelect.options.length <= 1) {
     classSelect.innerHTML = '<option value="">All Classes</option>';
-    const groups = { 'Junior Secondary': CLASSES.slice(0, 6), 'Senior Secondary': CLASSES.slice(6) };
+    const groups = { 'Junior Secondary': CLASSES.slice(0, 3), 'Senior Secondary': CLASSES.slice(3) };
     for (const [group, classes] of Object.entries(groups)) {
       const optgroup = document.createElement('optgroup');
       optgroup.label = group;
@@ -7907,14 +7903,14 @@ window.forceTestLogin = function() {
       pendingRegistrationsCache = [];
       
       const sampleStudents = [
-        { id: 's1', admNo: '2024-001', firstName: 'John', lastName: 'Doe', class: 'Grade 7 East', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Upstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'Yes', prefectRole: 'Head Prefect', prefectDepartment: 'Academics', parent: 'Mr. John Doe Sr.', parentPhone: '+254 700 111111' },
-        { id: 's2', admNo: '2024-002', firstName: 'Jane', lastName: 'Smith', class: 'Grade 7 West', gender: 'Female', status: 'Day Scholar', sponsorshipType: 'Organization', sponsorName: 'Smith Foundation', sponsorContact: 'info@smithfoundation.org', isPrefect: 'Yes', prefectRole: 'Deputy Head Prefect', prefectDepartment: 'Discipline', parent: 'Mrs. Mary Smith', parentPhone: '+254 700 222222' },
-        { id: 's3', admNo: '2024-003', firstName: 'Michael', lastName: 'Johnson', class: 'Grade 8 East', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Downstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'No', parent: 'Mr. Peter Johnson', parentPhone: '+254 700 333333' },
-        { id: 's4', admNo: '2024-004', firstName: 'Sarah', lastName: 'Williams', class: 'Grade 8 West', gender: 'Female', status: 'Boarder', dorm: 'Girls Dorm (Upstairs)', sponsorshipType: 'NGO', sponsorName: 'World Vision Kenya', sponsorContact: '+254 700 123456', isPrefect: 'Yes', prefectRole: 'Class Prefect', prefectDepartment: 'Class Prefect', parent: 'Mrs. Susan Williams', parentPhone: '+254 700 444444' },
-        { id: 's5', admNo: '2024-005', firstName: 'David', lastName: 'Brown', class: 'Grade 9 East', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Upstairs)', sponsorshipType: 'Government', sponsorName: 'MOE - Bursary Program', sponsorContact: 'bursary@education.go.ke', isPrefect: 'No', parent: 'Mr. James Brown', parentPhone: '+254 700 555555' },
-        { id: 's6', admNo: '2024-006', firstName: 'Emily', lastName: 'Jones', class: 'Grade 12 East', gender: 'Female', status: 'Day Scholar', sponsorshipType: 'Self Sponsored', isPrefect: 'Yes', prefectRole: 'Head Prefect', prefectDepartment: 'Health & Sanitation', parent: 'Mrs. Ann Jones', parentPhone: '+254 700 666666' },
-        { id: 's7', admNo: '2024-007', firstName: 'Peter', lastName: 'Maina', class: 'Grade 12 West', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Downstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'No', parent: 'Mr. John Maina', parentPhone: '+254 700 777777' },
-        { id: 's8', admNo: '2024-008', firstName: 'Mary', lastName: 'Wanjiru', class: 'Form 4 East', gender: 'Female', status: 'Boarder', dorm: 'Girls Dorm (Downstairs)', sponsorshipType: 'NGO', sponsorName: 'Compassion International', sponsorContact: '+254 733 456789', isPrefect: 'Yes', prefectRole: 'Deputy Head Prefect', prefectDepartment: 'Chapel/Spiritual', parent: 'Mrs. Grace Wanjiru', parentPhone: '+254 700 888888' }
+        { id: 's1', admNo: '2024-001', firstName: 'John', lastName: 'Doe', class: 'Grade 7', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Upstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'Yes', prefectRole: 'Head Prefect', prefectDepartment: 'Academics', parent: 'Mr. John Doe Sr.', parentPhone: '+254 700 111111' },
+        { id: 's2', admNo: '2024-002', firstName: 'Jane', lastName: 'Smith', class: 'Grade 7', gender: 'Female', status: 'Day Scholar', sponsorshipType: 'Organization', sponsorName: 'Smith Foundation', sponsorContact: 'info@smithfoundation.org', isPrefect: 'Yes', prefectRole: 'Deputy Head Prefect', prefectDepartment: 'Discipline', parent: 'Mrs. Mary Smith', parentPhone: '+254 700 222222' },
+        { id: 's3', admNo: '2024-003', firstName: 'Michael', lastName: 'Johnson', class: 'Grade 8', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Downstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'No', parent: 'Mr. Peter Johnson', parentPhone: '+254 700 333333' },
+        { id: 's4', admNo: '2024-004', firstName: 'Sarah', lastName: 'Williams', class: 'Grade 8', gender: 'Female', status: 'Boarder', dorm: 'Girls Dorm (Upstairs)', sponsorshipType: 'NGO', sponsorName: 'World Vision Kenya', sponsorContact: '+254 700 123456', isPrefect: 'Yes', prefectRole: 'Class Prefect', prefectDepartment: 'Class Prefect', parent: 'Mrs. Susan Williams', parentPhone: '+254 700 444444' },
+        { id: 's5', admNo: '2024-005', firstName: 'David', lastName: 'Brown', class: 'Grade 9', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Upstairs)', sponsorshipType: 'Government', sponsorName: 'MOE - Bursary Program', sponsorContact: 'bursary@education.go.ke', isPrefect: 'No', parent: 'Mr. James Brown', parentPhone: '+254 700 555555' },
+        { id: 's6', admNo: '2024-006', firstName: 'Emily', lastName: 'Jones', class: 'Grade 12', gender: 'Female', status: 'Day Scholar', sponsorshipType: 'Self Sponsored', isPrefect: 'Yes', prefectRole: 'Head Prefect', prefectDepartment: 'Health & Sanitation', parent: 'Mrs. Ann Jones', parentPhone: '+254 700 666666' },
+        { id: 's7', admNo: '2024-007', firstName: 'Peter', lastName: 'Maina', class: 'Grade 12', gender: 'Male', status: 'Boarder', dorm: 'Boys Dorm (Downstairs)', sponsorshipType: 'Self Sponsored', isPrefect: 'No', parent: 'Mr. John Maina', parentPhone: '+254 700 777777' },
+        { id: 's8', admNo: '2024-008', firstName: 'Mary', lastName: 'Wanjiru', class: 'Form 4', gender: 'Female', status: 'Boarder', dorm: 'Girls Dorm (Downstairs)', sponsorshipType: 'NGO', sponsorName: 'Compassion International', sponsorContact: '+254 733 456789', isPrefect: 'Yes', prefectRole: 'Deputy Head Prefect', prefectDepartment: 'Chapel/Spiritual', parent: 'Mrs. Grace Wanjiru', parentPhone: '+254 700 888888' }
       ];
       sampleStudents.forEach(s => studentsCache.push(s));
 
@@ -7944,8 +7940,8 @@ window.forceTestLogin = function() {
       sampleTeachers.forEach(t => teachersCache.push(t));
 
       const sampleMaintenance = [
-        { id: 'm1', class: 'Grade 7 East', issueType: 'Electrical', description: 'Wall sockets not working', reportedBy: 'Mr. Peter', assignedTo: 't3', status: 'Pending', date: today },
-        { id: 'm2', class: 'Grade 8 West', issueType: 'Plumbing', description: 'Water tap leaking', reportedBy: 'Mrs. Jane', assignedTo: 't3', status: 'In Progress', date: new Date(Date.now() - 3 * 86400000).toISOString().split('T')[0] }
+        { id: 'm1', class: 'Grade 7', issueType: 'Electrical', description: 'Wall sockets not working', reportedBy: 'Mr. Peter', assignedTo: 't3', status: 'Pending', date: today },
+        { id: 'm2', class: 'Grade 8', issueType: 'Plumbing', description: 'Water tap leaking', reportedBy: 'Mrs. Jane', assignedTo: 't3', status: 'In Progress', date: new Date(Date.now() - 3 * 86400000).toISOString().split('T')[0] }
       ];
       sampleMaintenance.forEach(m => maintenanceCache.push(m));
 
@@ -7987,7 +7983,7 @@ function populateAllDropdowns() {
   const gradeClassSelect = document.getElementById('gradeClassFilter');
   if (gradeClassSelect && gradeClassSelect.options.length <= 1) {
     gradeClassSelect.innerHTML = '<option value="">All Classes</option>';
-    const groups = { 'Junior Secondary': CLASSES.slice(0, 6), 'Senior Secondary': CLASSES.slice(6) };
+    const groups = { 'Junior Secondary': CLASSES.slice(0, 3), 'Senior Secondary': CLASSES.slice(3) };
     for (const [group, classes] of Object.entries(groups)) {
       const optgroup = document.createElement('optgroup');
       optgroup.label = group;
@@ -8008,7 +8004,7 @@ function populateAllDropdowns() {
   const maintClassSelect = document.getElementById('maintenanceClassFilter');
   if (maintClassSelect && maintClassSelect.options.length <= 1) {
     maintClassSelect.innerHTML = '<option value="">All Classes</option>';
-    const groups = { 'Junior Secondary': CLASSES.slice(0, 6), 'Senior Secondary': CLASSES.slice(6) };
+    const groups = { 'Junior Secondary': CLASSES.slice(0, 3), 'Senior Secondary': CLASSES.slice(3) };
     for (const [group, classes] of Object.entries(groups)) {
       const optgroup = document.createElement('optgroup');
       optgroup.label = group;
@@ -8026,7 +8022,7 @@ function populateAllDropdowns() {
   const studentClassSelect = document.getElementById('studentClassFilter');
   if (studentClassSelect && studentClassSelect.options.length <= 1) {
     studentClassSelect.innerHTML = '<option value="">All Classes</option>';
-    const groups = { 'Junior Secondary': CLASSES.slice(0, 6), 'Senior Secondary': CLASSES.slice(6) };
+    const groups = { 'Junior Secondary': CLASSES.slice(0, 3), 'Senior Secondary': CLASSES.slice(3) };
     for (const [group, classes] of Object.entries(groups)) {
       const optgroup = document.createElement('optgroup');
       optgroup.label = group;

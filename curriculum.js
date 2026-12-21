@@ -28,6 +28,22 @@
     if (/^Form\s*[1-4]\b/i.test(c)) return 'kcse';
     return 'unknown';
   }
+  function canonicalClass(value) {
+    const name = String(value || '').trim();
+    const grade = name.match(/^Grade\s*(7|8|9|10|11|12)(?:\s+(?:East|West))?$/i);
+    if (grade) return 'Grade ' + grade[1];
+    if (/^Form\s*4(?:\s+(?:East|West))?$/i.test(name)) return 'Form 4';
+    return name;
+  }
+  function normalizeSchoolRecord(record) {
+    const result = {...record};
+    for (const field of ['class','studentClass']) {
+      if (typeof result[field] === 'string') result[field] = canonicalClass(result[field]);
+    }
+    if (Array.isArray(result.classes)) result.classes = result.classes.map(canonicalClass);
+    else if (typeof result.classes === 'string') result.classes = result.classes.split(',').map(canonicalClass).join(', ');
+    return result;
+  }
   function subjectsForClass(name) {
     const type = curriculumForClass(name);
     if (type === 'junior') return [...juniorCore,...juniorOptions];
@@ -60,6 +76,6 @@
     return [[90,'EE1'],[75,'EE2'],[58,'ME1'],[41,'ME2'],[31,'AE1'],[21,'AE2'],[11,'BE1'],[0,'BE2']]
       .find(([minimum]) => n >= minimum)[1];
   }
-  return {curriculumForClass, subjectsForClass, canonicalSubject, assessmentPercent, missingSubjects, kjseaLevelForScore,
+  return {curriculumForClass, canonicalClass, normalizeSchoolRecord, subjectsForClass, canonicalSubject, assessmentPercent, missingSubjects, kjseaLevelForScore,
     juniorCore:[...juniorCore], seniorCore:[...seniorCore]};
 });

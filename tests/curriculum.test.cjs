@@ -33,8 +33,15 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const html = fs.readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
 const classes = html.slice(html.indexOf('    const CLASSES = ['),html.indexOf('    const SUBJECTS ='));
-assert(classes.includes('Grade 12 East') && classes.includes('Grade 12 West'));
+assert(classes.includes("'Grade 12'"));
+assert(!/\b(East|West)\b/.test(classes));
 assert(!classes.includes('Form 3'));
+assert.equal(c.canonicalClass('Grade 12 West'),'Grade 12');
+assert.equal(c.canonicalClass('Form 4 East'),'Form 4');
+assert.equal(c.canonicalClass('Form 3 East'),'Form 3 East');
+assert.equal(c.canonicalClass('Unknown East'),'Unknown East');
+assert.deepEqual(c.normalizeSchoolRecord({class:'Grade 7 East',studentClass:'Grade 7 West',classes:['Grade 7 East','Form 4 West']}),
+  {class:'Grade 7',studentClass:'Grade 7',classes:['Grade 7','Form 4']});
 const gradeStart = html.indexOf('    const KENYAN_GRADES = [');
 const gradeEnd = html.indexOf('    const PREFECT_ROLES',gradeStart);
 const gradeFnStart = html.indexOf('    function getKenyanGrade(');
