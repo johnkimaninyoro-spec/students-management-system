@@ -659,7 +659,13 @@
             </div>
             <p style="color:#526474;font-size:0.9em;">Choose a term to see its balance including earlier terms. All terms shows the full year. Payments awaiting approval are included until rejected.</p>
             <h4 id="financeBalanceHeading">Students with arrears</h4>
-            <div class="table-container"><table><thead><tr><th>Admission No.</th><th>Student</th><th>Class</th><th id="financeBalanceColumn">Arrears</th><th>Account</th></tr></thead><tbody id="financeBalanceRows"></tbody></table></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllBalanceNotices('dashboard')">Select all shown</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="clearBalanceNotices()">Clear selection</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openBalanceNotices()">Review selected fee reminders</button>
+              <span id="dashboardNoticeCount" aria-live="polite"></span>
+            </div>
+            <div class="table-container"><table><thead><tr><th>Select</th><th>Admission No.</th><th>Student</th><th>Class</th><th id="financeBalanceColumn">Arrears</th><th>Account</th></tr></thead><tbody id="financeBalanceRows"></tbody></table></div>
           </section>
           <div class="card" id="dashboardBoardingCard">
             <div class="card-header"><h3>🏠 Boarding Status</h3></div>
@@ -757,6 +763,19 @@
             <p style="color:#667788;font-size:0.9em;">Term balances include unpaid fees and credits from earlier terms. Fees paid include earlier payments and credits applied to the selected period, up to each student's charges. Unused excess appears under credits. Payments awaiting approval are included until rejected.</p>
             <div class="fee-summary-grid" id="feeSummary"></div>
             <div id="feeApprovalPanel"></div>
+            <section class="profile-section" id="feeNoticePanel" style="display:none;">
+              <h3>Notify parents by balance</h3>
+              <p>Select students with arrears or credit for the academic year and period above.</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <label for="feeNoticeCategory">Balance</label>
+                <select id="feeNoticeCategory" onchange="resetFeeNoticeView()"><option value="arrears">Arrears</option><option value="credits">Credit</option></select>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllBalanceNotices('fees')">Select all shown</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="clearBalanceNotices()">Clear selection</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="openBalanceNotices()">Review selected fee reminders</button>
+                <span id="feeNoticeCount" aria-live="polite"></span>
+              </div>
+              <div id="feeNoticeList" style="max-height:260px;overflow:auto;margin-top:10px;"></div>
+            </section>
             <h3 style="margin:22px 0 10px;">Totals by class</h3>
             <div class="table-container">
               <table><thead><tr><th>Class</th><th>Students</th><th>Fees charged</th><th>Paid</th><th>Balance</th></tr></thead>
@@ -1213,7 +1232,14 @@
             <div class="form-row">
               <div class="form-group"><label for="noticeClass">Class</label><select id="noticeClass"><option value="">All classes</option></select></div>
               <div class="form-group"><label for="noticeSearch">Find student</label><input id="noticeSearch" placeholder="Name or admission number"></div>
-              <div class="form-group"><label for="noticeStudent">Student</label><select id="noticeStudent"><option value="">Select a student</option></select></div>
+              <div class="form-group"><label>Recipients</label><div id="noticeSelectionCount" aria-live="polite">0 selected</div></div>
+            </div>
+            <div class="profile-section">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="btn btn-secondary btn-sm" id="noticeSelectAll">Select all shown</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="noticeClear">Clear selection</button>
+              </div>
+              <div id="noticeStudentList" style="max-height:260px;overflow:auto;margin-top:10px;" aria-label="Select students"></div>
             </div>
             <div class="form-group"><label for="noticeType">Message type</label>
               <select id="noticeType">
@@ -1232,9 +1258,21 @@
                 <a id="noticeSms" class="btn btn-primary" aria-disabled="true">Open SMS app</a>
                 <button type="button" id="noticeCopyPhone" class="btn btn-secondary">Copy phone number</button>
                 <button type="button" id="noticeCopy" class="btn btn-secondary">Copy message</button>
+                <button type="button" id="noticePrevious" class="btn btn-secondary">Previous</button>
                 <button type="button" id="noticeNext" class="btn btn-secondary">Next student</button>
               </div>
-              <p id="noticeHelp" style="color:#526474;font-size:0.9em;">Sending is manual. SMS uses your phone's bundle or airtime. WhatsApp requires internet. On Windows, if Open SMS app does not open Phone Link, copy the phone number and message into Phone Link. Pair your phone with Phone Link first.</p>
+              <div class="profile-section" style="margin-top:16px;">
+                <h3>Send the same message to many parents</h3>
+                <p>For a shared message, use the template above without {student}. Copy the message and selected phone numbers to prepare a broadcast on your phone.</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" id="noticeCopyShared" class="btn btn-secondary">Copy shared message</button>
+                  <button type="button" id="noticeCopyNumbers" class="btn btn-secondary">Copy selected numbers</button>
+                  <button type="button" id="noticeExportContacts" class="btn btn-secondary">Download selected contacts</button>
+                  <button type="button" id="noticeBulkSms" class="btn btn-primary" style="display:none;">Open bulk SMS on Android</button>
+                </div>
+                <p style="font-size:0.9em;color:#526474;">For WhatsApp, download the contacts, import them into your phone, then create a broadcast list in WhatsApp and paste the shared message. Each list supports up to 256 contacts. Parents must have the school number saved. Broadcast lists are unavailable on WhatsApp for Windows or Web. Phone Link does not support group messages. On Android, open this page to try the bulk SMS composer. Choose individual mass texts if your messaging app offers that option. Group messages may reveal recipients’ numbers. SMS charges may apply.</p>
+              </div>
+              <p id="noticeHelp" style="color:#526474;font-size:0.9em;">Sending is manual, one parent at a time. Use Next student after sending. SMS uses your phone's bundle or airtime. WhatsApp requires internet. On Windows, if Open SMS app does not open Phone Link, copy the phone number and message into Phone Link. Pair your phone with Phone Link first.</p>
             </div>
           </div>
         </div>
@@ -6115,6 +6153,7 @@ function printAnalytics() {
       const search = (document.getElementById('feeSearch')?.value || '').trim().toLowerCase();
       const term = document.getElementById('feeTermFilter')?.value || 'all';
       syncFeePeriodView(term);
+      renderFeeNoticeBalances();
       const totalsFor = account => feeTermTotals(account, term, feeViewYear());
       const eligibleAccounts = feeAccountsCache.filter(account => account.active !== false && !isFinanceExcludedClass(account.class));
       const filtered = eligibleAccounts.filter(account => {
@@ -6437,6 +6476,8 @@ function printAnalytics() {
         studentId,
         active: true,
         studentName: [student.firstName, student.lastName].filter(Boolean).join(' '),
+        parentPhone: student.parentPhone || '',
+        parent: student.parent || '',
         admNo: student.admNo || '',
         class: student.class || '',
         status: student.status || '',
@@ -6472,7 +6513,8 @@ function printAnalytics() {
             if (isFinanceExcludedClass(student.class)) continue;
             const account = byId.get(student.id);
             const periods = feeExemptionPeriodsFor(student, account || {});
-            if (!account || JSON.stringify(periods) !== JSON.stringify(account.feeExemptionPeriods || []) ||
+            if (!account || (account.parentPhone || '') !== (student.parentPhone || '') ||
+                (account.parent || '') !== (student.parent || '') || JSON.stringify(periods) !== JSON.stringify(account.feeExemptionPeriods || []) ||
                 (isSumSponsored(student.sponsorshipType) && !account.feeExemptFromYear)) {
               await syncFeeIdentity(student.id, student);
             }
@@ -6544,6 +6586,8 @@ function printAnalytics() {
             admNo: student.admNo || '',
             class: student.class || '',
             status: student.status || '',
+            parentPhone: student.parentPhone || '',
+            parent: student.parent || '',
             ...applyScheduledCharges(student, currentData),
             feeBaseYear: feeBaseYear(currentData),
             sponsorshipType: sponsorshipLabel(student.sponsorshipType),
@@ -6734,6 +6778,9 @@ function printAnalytics() {
     window.handleLogout = async function() {
       try {
         stopListeners();
+        noticeSelected.clear(); noticeActiveId = '';
+        balanceNoticeSets.dashboard.clear(); balanceNoticeSets.fees.clear();
+        noticeElement('noticeTemplate').value = parentNoticeTemplates.results;
         studentsCache = [];
         feeAccountsCache = [];
         feePaymentsCache = [];
@@ -6875,7 +6922,7 @@ function printAnalytics() {
       document.getElementById('usersNav').style.display = (isAdmin || role === 'director') ? 'flex' : 'none';
       document.getElementById('auditNav').style.display = (isAdmin || role === 'director') ? 'flex' : 'none';
       document.getElementById('parentAnnouncementsNav').style.display = isAdmin ? 'flex' : 'none';
-      document.getElementById('parentNotificationsNav').style.display = isAdmin ? 'flex' : 'none';
+      document.getElementById('parentNotificationsNav').style.display = (isAdmin || role === 'finance') ? 'flex' : 'none';
       document.getElementById('registrationsNav').style.display = (isAdmin || role === 'director') ? 'flex' : 'none';
       const isFinance = role === 'finance';
       const canSeeFees = isAdmin || role === 'director' || isFinance;
@@ -6886,8 +6933,8 @@ function printAnalytics() {
       document.getElementById('disciplineSection').style.display = canSeeDiscipline ? '' : 'none';
       DISCIPLINE_TABS.forEach(tab => { document.querySelector(`[data-tab="${tab}"]`).style.display = canSeeDiscipline ? 'flex' : 'none'; });
       if (isFinance) {
-        document.querySelectorAll('#sidebar .nav-item').forEach(item => { if (item.id !== 'feesNav' && item.dataset.tab !== 'dashboard') item.style.display = 'none'; });
-        document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { if (section.id !== 'financeSection' && !section.textContent.includes('Overview')) section.style.display = 'none'; });
+        document.querySelectorAll('#sidebar .nav-item').forEach(item => { if (item.id !== 'feesNav' && item.id !== 'parentNotificationsNav' && item.dataset.tab !== 'dashboard') item.style.display = 'none'; });
+        document.querySelectorAll('#sidebar .sidebar-section').forEach(section => { if (section.id !== 'financeSection' && !section.textContent.includes('Overview') && !section.contains(document.getElementById('parentNotificationsNav'))) section.style.display = 'none'; });
         document.getElementById('financeSection').style.display = 'block';
         document.getElementById('feesNav').style.display = 'flex';
       }
@@ -6959,6 +7006,7 @@ function printAnalytics() {
         const financeAccountsQuery = query(collection(db, 'feeAccounts'), where('class', 'not-in', ['Form 3 East', 'Form 3 West']));
         unsubscribers.push(onSnapshot(financeAccountsQuery, (snap) => {
           feeAccountsCache = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (activeTab === 'parentNotifications') refreshParentNotificationStudents();
           refreshCurrentView();
         }, (error) => showToast('Could not load fee records: ' + error.message, 'error')));
         const financePaymentsQuery = query(collection(db, 'feePayments'), where('studentClass', 'not-in', ['Form 3 East', 'Form 3 West']));
@@ -7076,11 +7124,10 @@ function printAnalytics() {
     const parentNoticeTemplates = {
       results: 'Dear Parent, results for {student} are available on the Mara Parent Portal: https://mara-christian-school.web.app/parent-portal.html',
       attendance: 'Dear Parent, please contact Mara Christian High School regarding attendance for {student}. Thank you.',
-      fees: 'Dear Parent, please check the school fee account for {student} on the Mara Parent Portal: https://mara-christian-school.web.app/parent-portal.html',
+      fees: 'Dear Parent, please check your child\u0027s school fee account on the Mara Parent Portal: https://mara-christian-school.web.app/parent-portal.html',
       school: 'Dear Parent, [write your school announcement here]. Thank you, Mara Christian High School.'
     };
     const noticeElement = id => document.getElementById(id);
-    let noticeInitialized = false;
     function normalizeParentPhone(value) {
       const raw = String(value || '').trim();
       if (!raw || /[^+\d\s().-]/.test(raw)) return '';
@@ -7091,87 +7138,249 @@ function printAnalytics() {
       else return '';
       return /^[1-9]\d{7,14}$/.test(digits) ? digits : '';
     }
+    const noticeSelected = new Set();
+    const balanceNoticeSets = { dashboard: new Set(), fees: new Set() };
+    const balanceNoticeKeys = { dashboard: '', fees: '' };
+    let noticeActiveId = '';
+    let noticeInitialized = false;
+    function canSendParentNotices() {
+      return ['admin', 'finance'].includes(currentUser?.role);
+    }
+    function noticeRecipients() {
+      if (!canSendParentNotices()) return [];
+      if (currentUser.role === 'finance') {
+        return feeAccountsCache.filter(a => a.active !== false && !isFinanceExcludedClass(a.class)).map(a => ({
+          id: a.studentId || a.id, name: a.studentName || a.name || '', admNo: a.admNo,
+          class: a.class, parent: a.parent, parentPhone: a.parentPhone
+        }));
+      }
+      return studentsCache.filter(s => s.active !== false).map(s => ({
+        id: s.id, name: [s.firstName, s.middleName, s.lastName].filter(Boolean).join(' '),
+        admNo: s.admNo, class: s.class, parent: s.parent, parentPhone: s.parentPhone
+      }));
+    }
+    function noticeRecipientById(id) {
+      const found = noticeRecipients().find(s => s.id === id);
+      if (found) return found;
+      if (!canSendParentNotices()) return null;
+      const a = feeAccountsCache.find(a => (a.studentId || a.id) === id && a.active !== false && !isFinanceExcludedClass(a.class));
+      return a ? { id, name: a.studentName || a.name || '', admNo: a.admNo, class: a.class, parent: a.parent, parentPhone: a.parentPhone } : null;
+    }
+    function noticeMatches() {
+      const className = noticeElement('noticeClass').value;
+      const search = noticeElement('noticeSearch').value.trim().toLowerCase();
+      return noticeRecipients().filter(s => (!className || s.class === className) &&
+        (!search || [s.name, s.admNo].join(' ').toLowerCase().includes(search)))
+        .sort((a,b) => String(a.name).localeCompare(String(b.name)));
+    }
+    function renderNoticeSelection() {
+      const list = noticeElement('noticeStudentList');
+      list.replaceChildren();
+      const matches = noticeMatches();
+      if (!matches.length) list.textContent = 'No matching students.';
+      matches.forEach(s => {
+        const label = document.createElement('label');
+        label.style.cssText = 'display:flex;align-items:center;gap:10px;padding:7px;border-bottom:1px solid #e2e8f0;cursor:pointer;';
+        const check = document.createElement('input'); check.type = 'checkbox'; check.checked = noticeSelected.has(s.id);
+        const text = document.createElement('span');
+        text.textContent = (s.name || 'Student') + ' · ' + (s.admNo || s.class || '') + (normalizeParentPhone(s.parentPhone) ? '' : ' · No valid phone');
+        check.addEventListener('change', () => {
+          if (check.checked) { noticeSelected.add(s.id); noticeActiveId = s.id; }
+          else { noticeSelected.delete(s.id); if (noticeActiveId === s.id) noticeActiveId = ''; }
+          updateNoticePreview();
+        });
+        label.append(check, text); list.append(label);
+      });
+      updateNoticePreview();
+    }
     function refreshParentNotificationStudents() {
-      if (currentUser?.role !== 'admin') return;
+      if (!canSendParentNotices()) return;
       const classSelect = noticeElement('noticeClass');
       if (!noticeInitialized) {
         noticeInitialized = true;
         CLASSES.forEach(c => classSelect.add(new Option(c, c)));
-        noticeElement('noticeTemplate').value = parentNoticeTemplates.results;
-        classSelect.addEventListener('change', updateNoticeStudentOptions);
-        noticeElement('noticeSearch').addEventListener('input', updateNoticeStudentOptions);
-        noticeElement('noticeStudent').addEventListener('change', updateNoticePreview);
+        if (!noticeElement('noticeTemplate').value) noticeElement('noticeTemplate').value = parentNoticeTemplates[noticeElement('noticeType').value];
+        classSelect.addEventListener('change', renderNoticeSelection);
+        noticeElement('noticeSearch').addEventListener('input', renderNoticeSelection);
         noticeElement('noticeType').addEventListener('change', () => {
           noticeElement('noticeTemplate').value = parentNoticeTemplates[noticeElement('noticeType').value];
           updateNoticePreview();
         });
         noticeElement('noticeTemplate').addEventListener('input', updateNoticePreview);
-        noticeElement('noticeNext').addEventListener('click', () => {
-          const select = noticeElement('noticeStudent');
-          if (select.options.length > 1) select.selectedIndex = select.selectedIndex >= select.options.length - 1 ? 1 : select.selectedIndex + 1;
-          updateNoticePreview();
-        });
-        noticeElement('noticeCopyPhone').addEventListener('click', async () => {
-          const student = studentsCache.find(s => s.id === noticeElement('noticeStudent').value);
-          const phone = normalizeParentPhone(student?.parentPhone);
-          if (!phone) { showToast('Select a student with a valid parent phone number', 'error'); return; }
-          try { await navigator.clipboard.writeText('+' + phone); showToast('Phone number copied'); }
-          catch (_) {
-            const input = document.createElement('textarea');
-            input.value = '+' + phone; input.style.position = 'fixed'; input.style.opacity = '0';
-            document.body.appendChild(input); input.select();
-            const copied = document.execCommand('copy'); input.remove();
-            showToast(copied ? 'Phone number copied' : 'Could not copy phone number', copied ? 'success' : 'error');
+        noticeElement('noticeSelectAll').onclick = () => {
+          noticeMatches().forEach(s => noticeSelected.add(s.id));
+          renderNoticeSelection();
+        };
+        noticeElement('noticeClear').onclick = () => { noticeSelected.clear(); noticeActiveId = ''; renderNoticeSelection(); };
+        noticeElement('noticeNext').onclick = () => moveNoticePreview(1);
+        noticeElement('noticePrevious').onclick = () => moveNoticePreview(-1);
+        noticeElement('noticeCopyPhone').onclick = () => {
+          const phone = normalizeParentPhone(noticeRecipientById(noticeActiveId)?.parentPhone);
+          if (!phone) { showToast('No valid parent phone number', 'error'); return; }
+          copyNoticeText('+' + phone, 'Phone number');
+        };
+        noticeElement('noticeCopy').onclick = () => {
+          const value = noticeElement('noticePreview').value;
+          if (!value) { showToast('Select a student first', 'error'); return; }
+          copyNoticeText(value, 'Message');
+        };
+        noticeElement('noticeCopyNumbers').onclick = () => {
+          const phones = [...new Set([...noticeSelected].map(id => normalizeParentPhone(noticeRecipientById(id)?.parentPhone)).filter(Boolean))];
+          if (!phones.length) { showToast('No valid phone numbers selected', 'error'); return; }
+          copyNoticeText(phones.map(p => '+' + p).join('\n'), 'Selected phone numbers');
+        };
+        noticeElement('noticeExportContacts').onclick = downloadNoticeContacts;
+        const bulkSms = noticeElement('noticeBulkSms');
+        bulkSms.style.display = /Android/i.test(navigator.userAgent) ? '' : 'none';
+        bulkSms.onclick = openBulkNoticeSms;
+        noticeElement('noticeCopyShared').onclick = () => {
+          const text = noticeElement('noticeTemplate').value.trim();
+          if (!text || text.includes('{student}') || text.includes('[write your school announcement here]')) {
+            showToast('Enter a shared message without student placeholders', 'error'); return;
           }
-        });
-        noticeElement('noticeCopy').addEventListener('click', async () => {
-          const preview = noticeElement('noticePreview');
-          if (!preview.value) { showToast('Select a student first', 'error'); return; }
-          try { await navigator.clipboard.writeText(preview.value); showToast('Message copied'); }
-          catch (_) {
-            preview.focus(); preview.select();
-            if (document.execCommand('copy')) showToast('Message copied');
-            else showToast('Message selected. Copy it using your device.', 'warning');
-          }
-        });
+          copyNoticeText(text, 'Shared message');
+        };
       }
-      updateNoticeStudentOptions();
+      const type = noticeElement('noticeType');
+      [...type.options].forEach(o => { o.hidden = currentUser.role === 'finance' && o.value !== 'fees'; });
+      if (currentUser.role === 'finance' && type.value !== 'fees') {
+        type.value = 'fees'; noticeElement('noticeTemplate').value = parentNoticeTemplates.fees;
+      }
+      renderNoticeSelection();
     }
-    function updateNoticeStudentOptions() {
-      const select = noticeElement('noticeStudent'), previous = select.value;
-      const className = noticeElement('noticeClass').value;
-      const search = noticeElement('noticeSearch').value.trim().toLowerCase();
-      const matching = studentsCache.filter(s => s.active !== false && (!className || s.class === className) &&
-        (!search || [s.firstName,s.middleName,s.lastName,s.admNo].join(' ').toLowerCase().includes(search)))
-        .sort((a,b) => String(a.lastName || '').localeCompare(String(b.lastName || '')) || String(a.firstName || '').localeCompare(String(b.firstName || '')));
-      select.replaceChildren(new Option('Select a student', ''));
-      matching.forEach(s => select.add(new Option([s.firstName,s.middleName,s.lastName].filter(Boolean).join(' ') + ' · ' + (s.admNo || s.class || ''), s.id)));
-      if (matching.some(s => s.id === previous)) select.value = previous;
+    function openBulkNoticeSms() {
+      const message = noticeElement('noticeTemplate').value.trim();
+      if (!message || /\{student\}/i.test(message) || message.includes('[write your school announcement here]')) {
+        showToast('Enter a shared message without student placeholders', 'error'); return;
+      }
+      const phones = [...new Set([...noticeSelected].map(id => normalizeParentPhone(noticeRecipientById(id)?.parentPhone)).filter(Boolean))];
+      if (!phones.length) { showToast('Select parents with valid phone numbers first', 'error'); return; }
+      if (!confirm('Open your SMS app for ' + phones.length + ' recipients? Some apps create a group that exposes phone numbers. Choose individual mass texts if available. Check the recipients and charges before sending.')) return;
+      window.location.href = 'sms:' + phones.map(p => '+' + p).join(',') + '?body=' + encodeURIComponent(message);
+    }
+    function downloadNoticeContacts() {
+      const contacts = new Map();
+      [...noticeSelected].forEach(id => {
+        const person = noticeRecipientById(id);
+        const phone = normalizeParentPhone(person?.parentPhone);
+        if (phone && !contacts.has(phone)) contacts.set(phone, person.parent || 'Mara Parent ' + (contacts.size + 1));
+      });
+      if (!contacts.size) { showToast('Select students with valid parent phone numbers first', 'error'); return; }
+      const escapeVcard = value => String(value).replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/;/g, '\\;').replace(/,/g, '\\,');
+      const cards = [...contacts].map(([phone, name]) => [
+        'BEGIN:VCARD', 'VERSION:3.0', 'FN:' + escapeVcard(name), 'N:' + escapeVcard(name) + ';;;;',
+        'TEL;TYPE=CELL:+' + phone, 'END:VCARD'
+      ].join('\r\n')).join('\r\n') + '\r\n';
+      const url = URL.createObjectURL(new Blob([cards], { type: 'text/vcard;charset=utf-8' }));
+      const link = document.createElement('a'); link.href = url; link.download = 'mara-selected-parent-contacts.vcf';
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(contacts.size + ' unique contacts prepared for download');
+    }
+    function moveNoticePreview(direction) {
+      const ids = [...noticeSelected];
+      if (!ids.length) return;
+      const index = Math.max(0, ids.indexOf(noticeActiveId));
+      noticeActiveId = ids[(index + direction + ids.length) % ids.length];
       updateNoticePreview();
     }
+    async function copyNoticeText(value, label) {
+      try { await navigator.clipboard.writeText(value); showToast(label + ' copied'); }
+      catch (_) {
+        const input = document.createElement('textarea'); input.value = value;
+        input.style.position = 'fixed'; input.style.opacity = '0'; document.body.appendChild(input); input.select();
+        const copied = document.execCommand('copy'); input.remove();
+        showToast(copied ? label + ' copied' : 'Could not copy. Please try again.', copied ? 'success' : 'error');
+      }
+    }
     function updateNoticePreview() {
-      const student = studentsCache.find(s => s.id === noticeElement('noticeStudent').value);
-      const name = student ? [student.firstName,student.middleName,student.lastName].filter(Boolean).join(' ') : '';
+      if (!noticeSelected.has(noticeActiveId)) noticeActiveId = [...noticeSelected][0] || '';
+      const student = noticeRecipientById(noticeActiveId);
       const template = noticeElement('noticeTemplate').value.trim();
-      const text = student ? template.replace(/\{student\}/gi, () => name || 'your child') : '';
+      const text = student ? template.replace(/\{student\}/gi, () => student.name || 'your child') : '';
       noticeElement('noticePreview').value = text;
-      const phone = normalizeParentPhone(student?.parentPhone);
+      const ids = [...noticeSelected];
+      const missing = ids.filter(id => !normalizeParentPhone(noticeRecipientById(id)?.parentPhone)).length;
+      noticeElement('noticeSelectionCount').textContent = ids.length + ' selected' + (missing ? ' · ' + missing + ' without a valid phone' : '');
       noticeElement('noticeRecipient').textContent = student
-        ? 'Parent/guardian: ' + (student.parent || 'Not recorded') + ' · Phone: ' + (student.parentPhone || 'Not recorded')
-        : 'Select a student to see the parent contact.';
+        ? 'Preview ' + (ids.indexOf(noticeActiveId) + 1) + ' of ' + ids.length + ' · ' + (student.name || 'Student') +
+          ' · Parent/guardian: ' + (student.parent || 'Not recorded') + ' · Phone: ' + (student.parentPhone || 'Not recorded')
+        : 'Select students to preview their messages.';
+      const phone = normalizeParentPhone(student?.parentPhone);
       const whatsapp = noticeElement('noticeWhatsApp'), sms = noticeElement('noticeSms');
       const ready = !!(student && phone && text && !text.includes('[write your school announcement here]'));
       [whatsapp, sms].forEach(link => {
-        link.setAttribute('aria-disabled', String(!ready));
-        link.style.opacity = ready ? '1' : '0.5';
-        link.style.pointerEvents = ready ? '' : 'none';
-        link.tabIndex = ready ? 0 : -1;
-        link.removeAttribute('href');
+        link.setAttribute('aria-disabled', String(!ready)); link.style.opacity = ready ? '1' : '0.5';
+        link.style.pointerEvents = ready ? '' : 'none'; link.tabIndex = ready ? 0 : -1; link.removeAttribute('href');
       });
       if (ready) {
         whatsapp.href = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
         sms.href = 'sms:+' + phone + '?body=' + encodeURIComponent(text);
       }
+    }
+    function balanceNoticeSource() { return activeTab === 'dashboard' ? 'dashboard' : 'fees'; }
+    function prepareBalanceNoticeView(source, key) {
+      if (balanceNoticeKeys[source] !== key) {
+        balanceNoticeKeys[source] = key; balanceNoticeSets[source].clear();
+      }
+    }
+    function updateBalanceNoticeCounts() {
+      ['dashboard','fees'].forEach(source => {
+        const element = document.getElementById(source === 'dashboard' ? 'dashboardNoticeCount' : 'feeNoticeCount');
+        if (element) element.textContent = balanceNoticeSets[source].size + ' selected';
+      });
+    }
+    function makeBalanceNoticeCheckbox(account, source = 'dashboard') {
+      const id = account.studentId || account.id;
+      const check = document.createElement('input'); check.type = 'checkbox';
+      check.dataset.balanceSource = source; check.checked = balanceNoticeSets[source].has(id);
+      check.setAttribute('aria-label', 'Select ' + (account.studentName || 'student'));
+      check.onchange = () => {
+        if (check.checked) balanceNoticeSets[source].add(id); else balanceNoticeSets[source].delete(id);
+        updateBalanceNoticeCounts();
+      };
+      return check;
+    }
+    window.selectAllBalanceNotices = function(source) {
+      document.querySelectorAll('[data-balance-source="' + source + '"]').forEach(check => {
+        if (!check.checked) check.click();
+      });
+    };
+    window.clearBalanceNotices = function() {
+      const source = balanceNoticeSource(); balanceNoticeSets[source].clear();
+      document.querySelectorAll('[data-balance-source="' + source + '"]').forEach(check => { check.checked = false; });
+      updateBalanceNoticeCounts();
+    };
+    window.openBalanceNotices = function() {
+      if (!canSendParentNotices()) return;
+      const ids = balanceNoticeSets[balanceNoticeSource()];
+      if (!ids.size) { showToast('Select at least one student first', 'error'); return; }
+      noticeSelected.clear(); ids.forEach(id => noticeSelected.add(id)); noticeActiveId = '';
+      noticeElement('noticeClass').value = ''; noticeElement('noticeSearch').value = '';
+      noticeElement('noticeType').value = 'fees'; noticeElement('noticeTemplate').value = parentNoticeTemplates.fees;
+      showTab('parentNotifications');
+    };
+    window.resetFeeNoticeView = function() { renderFeeNoticeBalances(); };
+    function renderFeeNoticeBalances() {
+      const panel = document.getElementById('feeNoticePanel');
+      if (!panel) return;
+      const visible = canSendParentNotices(); panel.style.display = visible ? '' : 'none';
+      if (!visible) return;
+      const term = document.getElementById('feeTermFilter').value;
+      const year = feeViewYear(), category = document.getElementById('feeNoticeCategory').value;
+      prepareBalanceNoticeView('fees', [year, term, category].join(':'));
+      const list = financeDashboardBalances(feeAccountsCache, term, year)[category];
+      const container = document.getElementById('feeNoticeList'); container.replaceChildren();
+      if (!list.length) container.textContent = 'No matching balances for this period.';
+      list.forEach(({account, amount}) => {
+        const label = document.createElement('label');
+        label.style.cssText = 'display:flex;align-items:center;gap:10px;padding:7px;border-bottom:1px solid #e2e8f0;';
+        const text = document.createElement('span');
+        text.textContent = (account.studentName || 'Student') + ' · ' + (account.class || '') + ' · ' +
+          (category === 'credits' ? formatFeeCredit(amount) : formatKES(amount));
+        label.append(makeBalanceNoticeCheckbox(account, 'fees'), text); container.append(label);
+      });
+      updateBalanceNoticeCounts();
     }
 
     async function loadParentAnnouncements() {
@@ -7218,7 +7427,8 @@ function printAnalytics() {
     // ============================================================
     window.showTab = function(tabName) {
       const role = currentUser?.role || '';
-      if (['parentAnnouncements','parentNotifications'].includes(tabName) && role !== 'admin') return;
+      if (tabName === 'parentAnnouncements' && role !== 'admin') return;
+      if (tabName === 'parentNotifications' && !['admin','finance'].includes(role)) return;
       const financeOnly = role === 'finance';
       const clinicOnly = CLINIC_PORTAL_ROLES.includes(role);
       const canAccessFees = ['admin', 'director', 'finance'].includes(role);
@@ -7227,7 +7437,7 @@ function printAnalytics() {
         showToast('Clinical Officers can access the dashboard and Clinic Visits only', 'error');
         tabName = 'clinic';
       }
-      if ((financeOnly && !['fees', 'dashboard'].includes(tabName)) || (tabName === 'fees' && !canAccessFees) || (requestingDiscipline && !canViewDiscipline())) {
+      if ((financeOnly && !['fees', 'dashboard', 'parentNotifications'].includes(tabName)) || (tabName === 'fees' && !canAccessFees) || (requestingDiscipline && !canViewDiscipline())) {
         showToast('You do not have access to that section', 'error');
         if (financeOnly && !['fees', 'dashboard'].includes(tabName) && activeTab !== 'fees') window.showTab('fees');
         else if (!clinicOnly && tabName !== 'dashboard') window.showTab('dashboard');
@@ -7351,6 +7561,7 @@ function printAnalytics() {
       }
       const year = Number(yearSelect.value) || new Date().getFullYear();
       const term = document.getElementById('financeDashboardTerm').value;
+      prepareBalanceNoticeView('dashboard', [year, term, financeDashboardCategory].join(':'));
       const balances = financeDashboardBalances(feeAccountsCache, term, year);
       ['arrears','credits'].forEach(category => {
         const title = category === 'arrears' ? 'Arrears' : 'Credits';
@@ -7367,11 +7578,12 @@ function printAnalytics() {
       const list = balances[financeDashboardCategory];
       if (!list.length) {
         const cell = body.insertRow().insertCell();
-        cell.colSpan = 5;
+        cell.colSpan = 6;
         cell.textContent = credit ? 'No students with credit for this period.' : 'No students with arrears for this period.';
       }
       list.forEach(({ account, amount }) => {
         const row = body.insertRow();
+        row.insertCell().append(makeBalanceNoticeCheckbox(account));
         [account.admNo || account.admissionNo || '—', account.studentName || account.name || '—', account.class || '—'].forEach(value => {
           row.insertCell().textContent = value;
         });
@@ -7392,6 +7604,7 @@ function printAnalytics() {
         });
         row.insertCell().append(button);
       });
+      updateBalanceNoticeCounts();
     };
 
     function renderDashboard() {
